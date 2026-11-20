@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 from ev3dev.ev3 import *
 import time
@@ -18,12 +17,12 @@ WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * math.pi
 FULL_DEGREE = 360 # degrees
 
 # arm - need to check these for each design
-ARM_RANGE = 5
-ARM_OPEN_ANGLE = -90
-ARM_CLOSE_ANGLE = 90
+ARM_RANGE = 6
+ARM_OPEN_ANGLE = 90
+ARM_CLOSE_ANGLE = -90
 
 
-class Vehicle:
+class Vehicle1:
     def __init__(self):
         """Initialize the differential-drive robot"""
         self.setup_motors()
@@ -40,7 +39,7 @@ class Vehicle:
         self.mL = LargeMotor(OUTPUT_C); self.mL.stop_action = 'hold'
         self.mR = LargeMotor(OUTPUT_D); self.mR.stop_action = 'hold'
         #medium motor for arm
-        self.mA = MediumMotor(OUTPUT_B); self.mA.stop_action = 'hold'
+        self.mA = MediumMotor(OUTPUT_B); self.mA.stop_action = 'coast'
         try:
             self.mL.speed_regulation_enabled = 'on'
             self.mR.speed_regulation_enabled = 'on'
@@ -157,9 +156,15 @@ class Vehicle:
             self.move_arm(angle_deg=ARM_OPEN_ANGLE, speed=100)
             self.arm_closed = False
 
+    def release_arm(self):
+        """Release the arm motor so it can be moved manually."""
+        self.mA.stop_action = 'coast'
+        self.mA.stop()
+
 def main():
-    veh = Vehicle()
+    veh = Vehicle1()
     try:
+        veh.release_arm()
         print("Position the robot with its arms OPEN.")
         input("Press Enter when ready to start ")
 
