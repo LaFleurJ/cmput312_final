@@ -12,7 +12,7 @@ References:
 #TODO: Check final proj vehicles measures
 #Wheel
 WHEEL_DIAMETER = 5.5 #cm
-WHEEL_BASE = 10.5 #cm
+WHEEL_BASE = 12 #cm
 WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * math.pi
 FULL_DEGREE = 360 # degrees
 
