@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 from ev3dev.ev3 import *
 import time
@@ -9,23 +10,29 @@ References:
 - https://medium.com/@nahmed3536/wheel-odometry-model-for-differential-drive-robotics-91b85a012299
 - https://ev3dev-lang.readthedocs.io/projects/python-ev3dev/en/stable/sensors.html
 """
-
+#TODO: Check final proj vehicles measures
+#Wheel
 WHEEL_DIAMETER = 5.5 #cm
-# wheels 3 cm thick, distance across is 3cm -> halfway 1.5 so 
-# wheel distance for base is 13 - 1.5*2 = 10cm
 WHEEL_BASE = 10.5 #cm
 WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * math.pi
 FULL_DEGREE = 360 # degrees
-SPEEDS = [200, 400, 700]
-TRIALS = 3
+
+# arm - need to check these for each design
+ARM_RANGE = 5
+ARM_OPEN_ANGLE = -90
+ARM_CLOSE_ANGLE = 90
+
 
 class Vehicle:
     def __init__(self):
         """Initialize the differential-drive robot"""
         self.setup_motors()
-        #self.setup_gyro()
+        # for collection
         self.setup_ultrasonic()
-        self.start_left = 0   # degrees, tacho count at last zero_encoders()
+        self.arm_range = ARM_RANGE
+        self.arm_closed = False
+        
+        self.start_left = 0 
         self.start_right = 0
 
     def setup_motors(self):
@@ -46,32 +53,12 @@ class Vehicle:
         """
         self.ultrasonic = UltrasonicSensor(INPUT_1)
 
-    def setup_gyro(self):
-        """
-        Attach the gyro sensor on correct port, measured in degrees
-        """
-        self.gyro = GyroSensor(INPUT_2); self.gyro.mode = 'GYRO-ANG' # in degrees
-
     def zero_encoders(self):
         """
         Record the current motor positions as the starting measures for the next encoder calculation
         """
         self.start_left = self.mL.position   # degrees
         self.start_right = self.mR.position  # degrees
-
-    def zero_gyro(self):
-        """
-        Reset the gyro angle to zero
-        """
-        self.gyro.mode = 'GYRO-RATE'
-        self.gyro.mode = 'GYRO-ANG'
-        time.sleep(0.05)
-
-    def get_gyro_angle(self):
-        """
-        Return the robot's heading change since the last zero_gyro(), in degrees.
-        """
-        return self.gyro.angle # degrees
 
     def get_wheel_distance(self):
         """
@@ -107,6 +94,13 @@ class Vehicle:
         self.mR.run_to_rel_pos(position_sp=round(angle), speed_sp=round(speed)) # degree, degree/s
         self.wait()
 
+    def set_wheel_speeds(self, left_speed, right_speed):
+        """
+        run forever would probably work best with visual servoing - which can update speeds
+        """
+        self.mL.run_forever(speed_sp=round(left_speed))
+        self.mR.run_forever(speed_sp=round(right_speed))
+
     def turn(self, angle_deg=90, speed=250):
         """
         Rotate the robot in place by angle_deg (positive -> right, negative ->
@@ -139,14 +133,53 @@ class Vehicle:
         self.mA.run_to_rel_pos(position_sp=round(angle_deg), speed_sp=round(speed)) # degree, degree/s
         self.mA.wait_while('running')
 
+    def close_arm(self):
+        if not self.arm_closed:
+            self.move_arm(angle_deg=ARM_CLOSE_ANGLE, speed=100)
+            self.arm_closed = True
+
+    def close_arm_if_in_range(self):
+        """
+        Close the arm if an object is within the collection range.
+        Return True if closure was triggered.
+        """
+        distance = self.ultrasonic.distance_centimeters
+
+        if distance <= self.arm_range:
+            self.close_arm()
+            return True
+
+        return False
+    
+    def open_arm(self):
+        """Open the collection arm."""
+        if self.arm_closed:
+            self.move_arm(angle_deg=ARM_OPEN_ANGLE, speed=100)
+            self.arm_closed = False
+
 def main():
     veh = Vehicle()
-    # move the arm up and down and then move straight 10 cm
-    veh.move_arm(angle_deg=90, speed=100)
-    veh.move_arm(angle_deg=-100, speed=100)
-    veh.drive_straight(distance_cm=10, speed=250)
+    try:
+        print("Position the robot with its arms OPEN.")
+        input("Press Enter when ready to start ")
 
-    veh.stop()
+        #testin fstuff for when in lab
+        start_time = time.time()
+        veh.set_wheel_speeds(150, 150)
+        while time.time() - start_time < 5:
+            distance = veh.ultrasonic.distance_centimeters
+            print("Distance:", distance, "cm")
+
+            if distance <= veh.arm_range:
+                veh.stop()
+                veh.close_arm()
+                print("Arm closed")
+                break
+
+            time.sleep(0.2)
+
+    finally:
+        veh.stop()
 
 if __name__ == "__main__":
     main()
