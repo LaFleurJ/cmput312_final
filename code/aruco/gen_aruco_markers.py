@@ -17,6 +17,6 @@ os.makedirs(output_dir, exist_ok=True)
 # 4 corners
 for marker_id in range(6):
     marker = cv2.aruco.generateImageMarker(aruco_dict, marker_id, 400)
-    cv2.imwrite(f"{output_dir}/aruco_{marker_id+1}.png", marker)
+    cv2.imwrite(f"{output_dir}/aruco_{marker_id+1}-2.png", marker)
 
 print("Markers generated!")
