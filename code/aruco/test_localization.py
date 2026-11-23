@@ -21,6 +21,8 @@ parameters = cv2.aruco.DetectorParameters()
 detector = cv2.aruco.ArucoDetector(dictionary, parameters)
 
 def main():
+    # ssh tunnel get feed on ssh terminal then
+    # use "http://localhost:8000/video" instead of 0
     cap = cv2.VideoCapture(0)
 
     if not cap.isOpened():
