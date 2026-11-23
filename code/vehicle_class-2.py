@@ -18,11 +18,16 @@ FULL_DEGREE = 360 # degrees
 
 # arm - need to check these for each design
 ARM_RANGE = 11
-ARM_OPEN_ANGLE = 600
+ARM_OPEN_ANGLE = 0
 ARM_CLOSE_ANGLE = -600
 
+#aruco 
+MARKER_ID = 1
 
 class Vehicle2:
+    """
+    Vehicle two is the one with the claw arm
+    """
     def __init__(self):
         """Initialize the differential-drive robot"""
         self.setup_motors()
@@ -33,6 +38,7 @@ class Vehicle2:
         
         self.start_left = 0 
         self.start_right = 0
+        self.marker_id = MARKER_ID
 
     def setup_motors(self):
         """Attach the left/right large motors to appropriate ports"""
@@ -125,12 +131,20 @@ class Vehicle2:
         self.mL.stop()
         self.mR.stop()
 
-    def move_arm(self, angle_deg=90, speed=100):
+    def move_arm(self, angle_deg=0, speed=100):
         """
         Move the arm to a specific angle
         """
-        self.mA.run_to_rel_pos(position_sp=round(angle_deg), speed_sp=round(speed)) # degree, degree/s
+        self.mA.run_to_abs_pos(position_sp=round(angle_deg), speed_sp=round(speed))
         self.mA.wait_while('running')
+
+    def initialize_arm(self):
+        """
+        Set the current arm position as the open position.
+        """
+        self.mA.position = 0
+        self.arm_closed = False
+        self.mA.stop_action = 'hold'
 
     def close_arm(self):
         if not self.arm_closed:
@@ -152,9 +166,8 @@ class Vehicle2:
     
     def open_arm(self):
         """Open the collection arm."""
-        if self.arm_closed:
-            self.move_arm(angle_deg=ARM_OPEN_ANGLE, speed=200)
-            self.arm_closed = False
+        self.move_arm(angle_deg=ARM_OPEN_ANGLE, speed=200)
+        self.arm_closed = False
 
     def release_arm(self):
         """Release the arm motor so it can be moved manually."""
@@ -167,11 +180,11 @@ def main():
         veh.release_arm()
         print("Position the robot with its arms OPEN.")
         input("Press Enter when ready to start ")
+        veh.initialize_arm()
 
         #testin fstuff for when in lab
         start_time = time.time()
         veh.set_wheel_speeds(150, 150)
-        veh.open_arm()
         while time.time() - start_time < 5:
             distance = veh.ultrasonic.distance_centimeters
             print("Distance:", distance, "cm")
@@ -181,11 +194,12 @@ def main():
                 veh.close_arm()
                 print("Arm closed")
                 break
-            veh.open_arm()
-            time.sleep(0.2)
+
+            time.sleep(0.05)
 
     finally:
         veh.stop()
+        veh.open_arm()
 
 if __name__ == "__main__":
     main()
