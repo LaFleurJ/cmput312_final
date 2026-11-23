@@ -9,50 +9,55 @@ https://towardsdev.com/aruco-marker-generation-and-detection-with-opencv-python-
 import cv2
 import numpy as np
 
-# ArUco dictionary
-dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-parameters = cv2.aruco.DetectorParameters()
-detector = cv2.aruco.ArucoDetector(dictionary, parameters)
+def main():
 
-cap = cv2.VideoCapture(0)
+    # ArUco dictionary
+    dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    parameters = cv2.aruco.DetectorParameters()
+    detector = cv2.aruco.ArucoDetector(dictionary, parameters)
 
-if not cap.isOpened():
-    print("Could not open camera")
-    exit()
+    cap = cv2.VideoCapture(0)
 
-while True:
-    ret, frame = cap.read()
+    if not cap.isOpened():
+        print("Could not open camera")
+        exit()
 
-    if not ret:
-        break
+    while True:
+        ret, frame = cap.read()
 
-    # Detect ArUco markers
-    corners, marker_ids, rejected = detector.detectMarkers(frame)
+        if not ret:
+            break
 
-    if marker_ids is not None:
-        for corner, marker_id in zip(corners, marker_ids):
+        # Detect ArUco markers
+        corners, marker_ids, rejected = detector.detectMarkers(frame)
 
-            # Draw marker corners 
-            cv2.polylines(frame, [corner.astype(np.int32)], True, (0, 255, 255), 2, cv2.LINE_AA)
+        if marker_ids is not None:
+            for corner, marker_id in zip(corners, marker_ids):
 
-            corner = corner.reshape(4, 2)
-            corner = corner.astype(int)
-            # extracting the corner of marker
-            top_right, top_left, bottom_right, bottom_left = corner
+                # Draw marker corners 
+                cv2.polylines(frame, [corner.astype(np.int32)], True, (0, 255, 255), 2, cv2.LINE_AA)
 
-            # Display marker ID
-            cv2.putText(frame,f"ID: {marker_id[0]}",tuple(corner[0]),cv2.FONT_HERSHEY_PLAIN,1.3,(255, 0, 255),2)
+                corner = corner.reshape(4, 2)
+                corner = corner.astype(int)
+                # extracting the corner of marker
+                top_right, top_left, bottom_right, bottom_left = corner
 
-            # Calculate marker centre
-            center_x = int(corner[:, 0].mean())
-            center_y = int(corner[:, 1].mean())
+                # Display marker ID
+                cv2.putText(frame,f"ID: {marker_id[0]}",tuple(corner[0]),cv2.FONT_HERSHEY_PLAIN,1.3,(255, 0, 255),2)
 
-            cv2.circle(frame, (center_x, center_y), 5, (0, 0, 255), -1)
+                # Calculate marker centre
+                center_x = int(corner[:, 0].mean())
+                center_y = int(corner[:, 1].mean())
 
-    cv2.imshow("ArUco Detection", frame)
+                cv2.circle(frame, (center_x, center_y), 5, (0, 0, 255), -1)
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+        cv2.imshow("ArUco Detection", frame)
 
-cap.release()
-cv2.destroyAllWindows()
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+if __name__ == "__main__":
+    main()
