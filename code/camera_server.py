@@ -1,4 +1,5 @@
 """
+run on lab computer to stream camera feed to both laptops
 resources:
 https://blog.miguelgrinberg.com/post/flask-video-streaming-revisited
 - flask, often used for streaming video from a camera to a web page
