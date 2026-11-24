@@ -24,7 +24,7 @@ from robot_config import *
 from vehicle import * 
 
 # if the laptop sends nothing for this long, stop the wheels
-WATCHDOG_S = 1.0
+WATCHDOG_S = 0.4
 
 class Client:
     def __init__(self, host, port):

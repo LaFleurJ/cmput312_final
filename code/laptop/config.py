@@ -65,6 +65,7 @@ ROBOTS = {
 WHEEL_DIAMETER = 5.5                               # cm, use your calibrated value
 WHEEL_BASE = 12.0                                  # cm
 WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * math.pi     # cm
+FULL_DEGREE = 360
 
 # ---------------------------------------------------------------------------
 # Balls (HSV colour thresholding)
