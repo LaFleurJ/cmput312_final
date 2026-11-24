@@ -29,7 +29,7 @@ def get_homography(corners, marker_ids):
     marker_centers = {}
 
     for corner, marker_id in zip(corners, marker_ids):
-        marker_id = int(marker_id[0])
+        marker_id = int(np.asarray(marker_id).item())
 
         if marker_id in [CORNER1_ID, CORNER2_ID, CORNER3_ID, CORNER4_ID]:
             corner = corner.reshape(4, 2)
