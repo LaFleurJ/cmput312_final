@@ -5,7 +5,7 @@ from config import *
 import math
 import threading
 import time
-
+ 
 import cv2
 import numpy as np
 
@@ -14,7 +14,7 @@ BALL_MARGIN_CM = 5
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 POSE_MAX_AGE_FRAMES = 2  # smaller than the controller's newframes (3)
 STALE_S = 0.5            # camera frozen during this time
-
+CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
 def pixel_to_workspace(point, H):
     """
     Use for localization of the point of the robot using the homography matrix
@@ -36,7 +36,7 @@ def get_homography(corners, marker_ids):
     marker_centers = {}
 
     for corner, marker_id in zip(corners, marker_ids):
-        marker_id = int(marker_id[0])
+        marker_id = int(np.asarray(marker_id).item())
         if marker_id in CORNER_MARKERS:
             marker_centers[marker_id] = corner.reshape(4, 2).mean(axis=0)
 
@@ -66,7 +66,7 @@ def get_robot_positions(corners, marker_ids, H):
         return robot_positions
 
     for corner, marker_id in zip(corners, marker_ids):
-        marker_id = int(marker_id[0])
+        marker_id = int(np.asarray(marker_id).item())
         if marker_id not in ROBOT_IDS:
             continue
         corner = corner.reshape(4, 2)
