@@ -15,22 +15,22 @@ import math
 # ---------------------------------------------------------------------------
 HOST = ""                   # "" = listen on all of this laptop's network addresses
 DEFAULT_PORT = 9999
-REPLY_TIMEOUT_S = 15        # seconds to wait for the brick's reply to one command
+REPLY_TIMEOUT_S = 15
 
 # ---------------------------------------------------------------------------
 # Camera
 # ---------------------------------------------------------------------------
-# 0, 1, ... = camera plugged into this laptop
 # later: "http://<ip>:8080/video" for a shared stream
-CAMERA_SOURCE = 0
+CAMERA_SOURCE = 1
 
+#CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
 # ---------------------------------------------------------------------------
 # ArUco markers
 # ---------------------------------------------------------------------------
 ARUCO_DICT = "DICT_4X4_50"  # the dictionary the markers were printed from
 
 # measured between the CENTRES of the corner markers
-WORKSPACE_WIDTH = 100       # cm
+WORKSPACE_WIDTH = 50       # cm
 WORKSPACE_HEIGHT = 100      # cm
 
 # corner marker id -> where its centre is in the laptop frame (cm)
@@ -50,12 +50,14 @@ ROBOTS = {
         "marker_id": 0,
         "port": DEFAULT_PORT,
         "basket": (50, 95),       # TODO: cm, where this robot drops its balls
+        "stop_cm": 7,            # TODO: marker centre to ball centre when the arm can grab
     },
     2: {
         "name": "claw",
         "marker_id": 1,
         "port": DEFAULT_PORT,
         "basket": (50, 5),        # TODO
+        "stop_cm": 15,            # TODO
     },
 }
 
@@ -70,5 +72,7 @@ FULL_DEGREE = 360
 # ---------------------------------------------------------------------------
 # Balls (HSV colour thresholding)
 # ---------------------------------------------------------------------------
-BALL_HSV_LOW = (5, 100, 100)
-BALL_HSV_HIGH = (20, 255, 255)
+BALL_HSV_LOW = (75, 50, 0)
+BALL_HSV_HIGH = (179, 255, 255)
+BALL_MIN_PX = 10
+BALL_MAX_PX = 35

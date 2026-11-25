@@ -14,7 +14,6 @@ BALL_MARGIN_CM = 5
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 POSE_MAX_AGE_FRAMES = 2  # smaller than the controller's newframes (3)
 STALE_S = 0.5            # camera frozen during this time
-CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
 def pixel_to_workspace(point, H):
     """
     Use for localization of the point of the robot using the homography matrix
@@ -143,6 +142,8 @@ class Vision:
         balls, pixels = [], []
         for c in contours:
             (u, v), r = cv2.minEnclosingCircle(c)
+            if not BALL_MIN_PX <= r <= BALL_MAX_PX:
+                continue
             x, y = pixel_to_workspace((u, v), self.H)
             if (-BALL_MARGIN_CM <= x <= WORKSPACE_WIDTH + BALL_MARGIN_CM
                 and -BALL_MARGIN_CM <= y <= WORKSPACE_HEIGHT + BALL_MARGIN_CM):
@@ -158,6 +159,7 @@ class Vision:
             return
         for u, v, r in self._balls_pixels:
             cv2.circle(frame, (int(u), int(v)), int(r), (0, 255, 0), 2)
+            cv2.putText(frame, "r=%.0f" % r, (int(u + r) + 5, int(v)), FONT, 0.5, (0, 255, 0), 1)
         for marker_id, ((x, y, th), seen) in self._robots.items():
             if n - seen > POSE_MAX_AGE_FRAMES:
                 continue
