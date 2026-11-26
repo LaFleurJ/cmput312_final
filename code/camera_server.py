@@ -11,7 +11,7 @@ import threading
 from flask import Flask, Response
 
 app = Flask(__name__)
-cap = cv2.VideoCapture(0)
+cap = cv2.VideoCapture("http://172.28.86.75:4747/video") # droid cam
 
 # shared frame for both laptops
 frame = None
