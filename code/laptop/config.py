@@ -40,6 +40,13 @@ CORNER_MARKERS = {
     4: (WORKSPACE_WIDTH, 0),                   # bottom-right
     5: (0, 0),                                 # bottom-left
 }
+# add the raised markers (height of the robot 10 cm apart from the workspace markers on the sides)
+RAISED_MARKERS = {
+    6: (-10, WORKSPACE_HEIGHT),                  # top-left
+    7: (WORKSPACE_WIDTH + 10, WORKSPACE_HEIGHT),  # top-right
+    8: (WORKSPACE_WIDTH + 10, 0),                 # bottom-right
+    9: (-10, 0),                                # bottom-left
+}
 
 # ---------------------------------------------------------------------------
 # Robots

@@ -22,7 +22,7 @@ def pixel_to_workspace(point, H):
     x, y = cv2.perspectiveTransform(np.float32([[point]]), H)[0][0]
     return float(x), float(y)
 
-def get_homography(corners, marker_ids):
+def get_homography(corners, marker_ids, corner_markers=CORNER_MARKERS):
     """
     find the markers, get their centers 
     use the coordiantes real world with the workspace size we intend 
@@ -36,19 +36,19 @@ def get_homography(corners, marker_ids):
 
     for corner, marker_id in zip(corners, marker_ids):
         marker_id = int(np.asarray(marker_id).item())
-        if marker_id in CORNER_MARKERS:
+        if marker_id in corner_markers:
             marker_centers[marker_id] = corner.reshape(4, 2).mean(axis=0)
 
     # Need all 4 workspace markers
-    if len(marker_centers) != len(CORNER_MARKERS):
+    if len(marker_centers) != len(corner_markers):
         return None
 
-    ids = sorted(CORNER_MARKERS)
+    ids = sorted(corner_markers)
     # camera pixel coordinates with the aruco markers
     src = np.float32([marker_centers[i] for i in ids])
 
     # Workspace coordinates in cm
-    dest = np.float32([CORNER_MARKERS[i] for i in ids])
+    dest = np.float32([corner_markers[i] for i in ids])
 
     # take image points, and the destination points and get the homography transform
     H = cv2.getPerspectiveTransform(src, dest)
@@ -81,6 +81,8 @@ class Vision:
         self.detector = cv2.aruco.ArucoDetector(dictionary, cv2.aruco.DetectorParameters())
         self.H = None          # pixels -> cm
         self.H_inv = None      # cm -> pixels
+        self.H_raised = None       # raised plane pixels -> cm
+        self.H_raised_inv = None   # cm -> raised plane pixels
         self._robots = {}      # marker_id -> (pose, frame number it was seen in)
         self._balls = []       # [x, y] in cm
         self._balls_pixels = []  # [(u, v, r), ...] for drawing
@@ -118,10 +120,17 @@ class Vision:
                 self.H_inv = np.linalg.inv(H)
                 self.H = H
                 print("Vision: workspace caliberated")
-
+        # calibrate the raised plane for robot localization
+        if self.H_raised is None:
+            H_raised = get_homography(corners, ids, RAISED_MARKERS)
+            if H_raised is not None:
+                self.H_raised_inv = np.linalg.inv(H_raised)
+                self.H_raised = H_raised
+                print("Vision: raised plane calibrated")
+                
         if self.H is not None:
             robots = dict(self._robots)
-            for marker_id, pose in get_robot_positions(corners, ids, self.H).items():
+            for marker_id, pose in get_robot_positions(corners, ids, self.H_raised).items():
                 robots[marker_id] = (pose, n)
             self._robots = robots
             self._find_balls(frame)
@@ -155,7 +164,7 @@ class Vision:
         if ids is not None:
             cv2.aruco.drawDetectedMarkers(frame, corners, ids)
         if self.H is None:
-            cv2.putText(frame, "Waiting for all 4 corner markers", (20, 40), FONT, 1.0, (0, 0, 255), 2)
+            cv2.putText(frame, "Waiting for all corner markers", (20, 40), FONT, 1.0, (0, 0, 255), 2)
             return
         for u, v, r in self._balls_pixels:
             cv2.circle(frame, (int(u), int(v)), int(r), (0, 255, 0), 2)
@@ -163,20 +172,24 @@ class Vision:
         for marker_id, ((x, y, th), seen) in self._robots.items():
             if n - seen > POSE_MAX_AGE_FRAMES:
                 continue
-            start = self.world_to_pixels(x, y)
-            tip = self.world_to_pixels(x + 10 * math.cos(th), y + 10 * math.sin(th))
+            start = self.world_to_pixels(x, y, raised =True)
+            tip = self.world_to_pixels(x + 10 * math.cos(th), y + 10 * math.sin(th), raised = True)
             cv2.arrowedLine(frame, start, tip, (255, 0, 0), 2)
             cv2.putText(frame, "id %d (%.0f, %.0f) %.0f deg" % (marker_id, x, y, math.degrees(th)), 
                         (start[0] + 10, start[1] - 10), FONT, 0.6, (255, 0, 0), 2)
         if self.target is not None:
             cv2.drawMarker(frame, self.world_to_pixels(*self.target), (0, 0, 255), cv2.MARKER_CROSS, 30, 3)
 
-    def world_to_pixels(self, x, y):
-        u, v = cv2.perspectiveTransform(np.float32([[[x, y]]]), self.H_inv)[0][0]
+    def world_to_pixels(self, x, y, raised=False):
+        if raised:
+            H_inv = self.H_raised_inv
+        else:
+            H_inv = self.H_inv
+        u, v = cv2.perspectiveTransform(np.float32([[[x, y]]]), H_inv)[0][0]
         return int(round(u)), int(round(v))
 
     def ready(self):
-            return self.H is not None
+            return self.H is not None and self.H_raised is not None
 
     def fresh(self):
         """False if the camera has frozen."""
@@ -224,7 +237,7 @@ def main():
         if time.time() - last_print > 1:
             last_print = time.time()
             if not vision.ready():
-                print("waiting for the 4 corner markers...")
+                print("waiting for the corner markers...")
             else:
                 for marker_id in ROBOT_IDS:
                     pose = vision.robot_pose(marker_id)
