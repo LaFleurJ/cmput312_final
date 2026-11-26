@@ -15,7 +15,7 @@ os.makedirs(output_dir, exist_ok=True)
 # Generate 6 unique markers
 # 2 vehicles (1 - v1, 2- v2)
 # 4 corners
-for marker_id in range(6):
+for marker_id in range(6,10):
     marker = cv2.aruco.generateImageMarker(aruco_dict, marker_id, 400)
     cv2.imwrite(f"{output_dir}/aruco_{marker_id}.png", marker)
 
