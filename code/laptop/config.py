@@ -20,10 +20,9 @@ REPLY_TIMEOUT_S = 15
 # ---------------------------------------------------------------------------
 # Camera
 # ---------------------------------------------------------------------------
-# later: "http://<ip>:8080/video" for a shared stream
+#CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
 CAMERA_SOURCE = 1
 
-#CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
 # ---------------------------------------------------------------------------
 # ArUco markers
 # ---------------------------------------------------------------------------
@@ -51,20 +50,27 @@ RAISED_MARKERS = {
 # ---------------------------------------------------------------------------
 # Robots
 # ---------------------------------------------------------------------------
+# Baskets are 20 cm wide, against a wall: robot 1's on the TOP wall, robot 2's
+# on the BOTTOM wall. "basket" is the middle of the basket (cm); move it if the
+# basket isn't centred on the wall.
 ROBOTS = {
     1: {
         "name": "box",
         "marker_id": 0,
         "port": DEFAULT_PORT,
-        "basket": (50, 95),       # TODO: cm, where this robot drops its balls
-        "stop_cm": 7,            # TODO: marker centre to ball centre when the arm can grab
+        "basket": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 20),   # top wall, middle
+        "drop_cm": 15,           # TODO: marker centre to basket point when the box is over the basket
+        "stop_cm": 5,            # TODO: marker centre to ball centre when the arm can grab
+        "arm_range_cm": 6,       # MATCH: sonar distance that closes the arm
     },
     2: {
         "name": "claw",
         "marker_id": 1,
         "port": DEFAULT_PORT,
-        "basket": (50, 5),        # TODO
+        "basket": (WORKSPACE_WIDTH / 2.0, -20),                  # bottom wall, middle
+        "drop_cm": 20,           # TODO
         "stop_cm": 15,            # TODO
+        "arm_range_cm": 11,       # MATCH
     },
 }
 
@@ -79,7 +85,7 @@ FULL_DEGREE = 360
 # ---------------------------------------------------------------------------
 # Balls (HSV colour thresholding)
 # ---------------------------------------------------------------------------
-BALL_HSV_LOW = (75, 50, 0)
+BALL_HSV_LOW = (75, 211, 0)
 BALL_HSV_HIGH = (179, 255, 255)
 BALL_MIN_PX = 10
 BALL_MAX_PX = 35

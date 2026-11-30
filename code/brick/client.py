@@ -6,14 +6,16 @@ RUN ON BRICK:   python3 client.py <robot_id>      (1 = box, 2 = claw)
 For the differential drive robot:
  - drives a Vehicle (vehicle.py) instead of the Lab 3 arm joints
   - every message is "NAME,arg1,arg2"; handle() picks the action by NAME
-  - every command gets exactly ONE reply:  "STATUS,encL,encR"
-    (STATUS is DONE, or ERR for an unknown/bad command)
+  - every command gets exactly ONE reply:  "STATUS,encL,encR,sonar"
+    (STATUS is DONE, or ERR for an unknown/bad command; sonar in cm)
 
 Commands (laptop -> brick), sent by laptop/server.py:
   MOVE,turn_deg,drive_cm   turn in place, then drive straight (blocking)
   SPEED,left,right         wheel speeds in deg/s until the next command
   STOP                     stop the wheels
   STATUS                   do nothing, just reply
+  GRAB                     close the arm (blocking)
+  RELEASE                  open the arm (blocking)
   EXIT                     stop and quit (no reply)
 """
 
@@ -67,6 +69,10 @@ def handle(veh: Vehicle, parts):
         veh.stop()
     elif name == "STATUS":
         pass
+    elif name == "GRAB":
+        veh.grab()
+    elif name == "RELEASE":
+        veh.release()
     else:
         return "ERR"
 
@@ -81,6 +87,10 @@ def main():
     cfg = ROBOTS[robot_id]
     veh = Vehicle(robot_id)
     print("Robot %d: %s, marker %d" % (robot_id, cfg["name"], cfg["marker_id"]))
+
+    veh.free_arm()
+    input("Move the arm to its RELEASE position by hand, then press Enter ")
+    veh.zero_arm()
 
     client = Client(cfg["laptop_ip"], cfg["laptop_port"])
     try:
@@ -98,7 +108,8 @@ def main():
                 status = "ERR"
 
             encL, encR = veh.encoders()
-            client.send("%s,%d,%d" % (status, encL, encR))
+            sonar = veh.dist_to_ultrasonic()
+            client.send("%s,%d,%d,%.1f" % (status, encL, encR, sonar))
     finally:
         veh.stop()
         client.close()

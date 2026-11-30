@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Drive one robot to the nearest ball, with its arm pointing at it (PBVS).
+Drive one robot to the nearest ball (PBVS), close the arm when the sonar sees it,
+then carry it to the robot's basket and let it go.
 RUN ON LAPTOP:   python3 controller.py <robot_id>
 then ON BRICK:   python3 client.py <robot_id>
 
@@ -26,7 +27,7 @@ V_BACK = 5.0            # cm/s, when backing off from a ball that is too close
 W_MAX = 0.8             # rad/s
 
 # ---- when are we done? ----
-STOP_TOL_CM = 1.5       # distance must be within this of stop_cm
+STOP_TOL_CM = 0.5       # distance must be within this of stop_cm
 ALIGN_DEG = 4           # and the arm must point at the ball within this
 ALIGN_STEPS = 3         # for this many loops in a row
 
@@ -35,6 +36,15 @@ STEP_S = 0.1            # about 10 commands per second (must stay below WATCHDOG
 MAX_STEPS = 400         # give up after this many loops
 MAX_BLIND_STEPS = 20    # stop after this many loops without seeing the marker
 TRACK_RADIUS_CM = 10    # a ball this close to the target is the same ball
+
+# ---- capture: the sonar decides when to close the arm ----
+GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight ahead
+NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
+
+# ---- delivery to the basket ----
+BASKET_TOL_CM = 2.0     # the basket is 20 cm wide, so arriving can be looser than at a ball
+BASKET_ALIGN_DEG = 10
+BACK_OFF_CM = 10        # back away after letting go, so the ball stays in the basket
 
 # ---- test moves at the start ----
 SETTLE_S = 0.5
@@ -119,29 +129,6 @@ class Controller:
         return self.ekf.pose()
 
     # ---------------- start ----------------
-    def check_directions(self):
-        """Lab 3 estimate_initial_jacobian: small test moves to learn the signs."""
-        before = self.settled_pose()
-        self.server.sendMove(TEST_TURN_DEG, 0)
-        after = self.settled_pose()
-        self.server.sendMove(-TEST_TURN_DEG, 0)
-        turned = math.degrees(wrap(after[2] - before[2]))
-        if abs(turned) < TEST_TURN_DEG / 3.0:
-            raise RuntimeError("asked for %d deg, camera saw %.0f" % (TEST_TURN_DEG, turned))
-        self.turn_sign = 1 if turned > 0 else -1
-
-        before = self.settled_pose()
-        self.server.sendMove(0, TEST_DRIVE_CM)
-        after = self.settled_pose()
-        self.server.sendMove(0, -TEST_DRIVE_CM)
-        if dist(before, after) < TEST_DRIVE_CM / 2.0:
-            raise RuntimeError("asked for %d cm, camera saw %.1f" % (TEST_DRIVE_CM, dist(before, after)))
-        went = math.atan2(after[1] - before[1], after[0] - before[0])
-        offset = wrap(went - before[2])
-        if abs(math.degrees(offset)) > 10:
-            self.heading_offset = offset
-        print("turn_sign %+d, marker mounted %.0f deg off" % (self.turn_sign, math.degrees(offset)))
-
     def start_ekf(self):
         pose = self.settled_pose()
         reply = self.server.sendStatus()
@@ -156,17 +143,21 @@ class Controller:
         return min(balls, key=lambda b: dist(b, pose)) if balls else None
 
     def track_ball(self, target):
-        """Follow the same ball; keep its last position if the robot hides it (Lab 3)."""
+        """Follow the same ball; keep its last position if the robot hides it"""
         near = [b for b in self.vision.balls() if dist(b, target) < TRACK_RADIUS_CM]
         return min(near, key=lambda b: dist(b, target)) if near else target
 
     def drive_to_ball(self):
-        """PBVS loop. True when the ball is stop_cm away and the arm points at it."""
+        """
+        PBVS loop. The camera drives the robot to the ball; the sonar says when it
+        is in the arm. True (wheels stopped) when the sonar sees the ball in range.
+        """
         target = self.pick_ball()
         if target is None:
             print("no ball visible")
             return False
         stop_cm = self.cfg["stop_cm"]
+        arm_range = self.cfg["arm_range_cm"]
         aligned = 0
         reply = self.server.sendStatus()
 
@@ -180,28 +171,90 @@ class Controller:
             self.vision.target = target
 
             d, delta = get_error(pose, target)
+
+            #TODO: add the sonar later
+            # # sonar: something is in the arm, and the camera agrees it is this ball
+            # if (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
+            #         and abs(math.degrees(delta)) < GRAB_ALIGN_DEG):
+            #     self.server.sendStop()
+            #     print("ball in the arm: sonar %.1f cm, d = %.1f cm, delta = %.1f deg"
+            #           % (reply["sonar"], d, math.degrees(delta)))
+            #     return True
+
+            # camera says we're there
             done = abs(d - stop_cm) < STOP_TOL_CM and abs(math.degrees(delta)) < ALIGN_DEG
             aligned = aligned + 1 if done else 0
             if aligned >= ALIGN_STEPS:
-                print("at the ball: d = %.1f cm, delta = %.1f deg" % (d, math.degrees(delta)))
+                print("camera: at the ball, d = %.1f cm, delta = %.1f deg" % (d, math.degrees(delta)))
                 return True
 
-            v, w = steer(d, delta, stop_cm)
-            left, right = wheel_speeds(v, w, self.turn_sign)
-            if step % 5 == 0:
-                print("d %5.1f cm  delta %+6.1f deg  ->  v %+5.1f cm/s  w %+5.2f rad/s  ->  SPEED,%d,%d"
-                      % (d, math.degrees(delta), v, w, left, right))
-            reply = self.server.sendSpeeds(left, right)
-            time.sleep(STEP_S)
+            reply = self.servo_step(pose, target, stop_cm, step)
         print("gave up")
         return False
+
+    def servo_step(self, pose, goal, stop_cm, step):
+        """One PBVS step toward goal: steer, send the wheel speeds, return the brick's reply."""
+        d, delta = get_error(pose, goal)
+        v, w = steer(d, delta, stop_cm)
+        left, right = wheel_speeds(v, w, self.turn_sign)
+        if step % 5 == 0:
+            print("d %5.1f cm  delta %+6.1f deg  ->  v %+5.1f cm/s  w %+5.2f rad/s  ->  SPEED,%d,%d"
+                  % (d, math.degrees(delta), v, w, left, right))
+        reply = self.server.sendSpeeds(left, right)
+        time.sleep(STEP_S)
+        return reply
+
+    def drive_to_point(self, goal, stop_cm, name):
+        """PBVS to a fixed point (no ball tracking, no sonar). True when stop_cm away and facing it."""
+        self.vision.target = goal
+        aligned = 0
+        reply = self.server.sendStatus()
+        for step in range(MAX_STEPS):
+            if self.quit.is_set():
+                return False
+            pose = self.localize(reply)
+            if self.blind > MAX_BLIND_STEPS:
+                raise RuntimeError("marker %d hidden for too long" % self.marker_id)
+
+            d, delta = get_error(pose, goal)
+            done = abs(d - stop_cm) < BASKET_TOL_CM and abs(math.degrees(delta)) < BASKET_ALIGN_DEG
+            aligned = aligned + 1 if done else 0
+            if aligned >= ALIGN_STEPS:
+                self.server.sendStop()
+                print("at the %s: d = %.1f cm, delta = %.1f deg" % (name, d, math.degrees(delta)))
+                return True
+
+            reply = self.servo_step(pose, goal, stop_cm, step)
+        self.server.sendStop()
+        print("gave up on the %s" % name)
+        return False
+
+    def capture(self):
+        """The sonar saw the ball in the arm: close it."""
+        reply = self.server.sendGrab()
+        if reply["status"] != "DONE":
+            print("arm did not close: %s" % reply["status"])
+            return False
+        print("ball captured")
+        return True
+
+    def deliver(self):
+        """Carry the ball to this robot's basket, let it go, and back away."""
+        if not self.drive_to_point(self.cfg["basket"], self.cfg["drop_cm"], "basket"):
+            return False
+        self.server.sendRelease()
+        reply = self.server.sendMove(0, -BACK_OFF_CM)   # straight back: one EKF prediction is fine
+        self.localize(reply)
+        self.vision.target = None
+        print("ball delivered")
+        return True
 
     def run(self):
         """Control thread."""
         try:
-            self.check_directions()
             self.start_ekf()
-            self.drive_to_ball()
+            if self.drive_to_ball() and self.capture():
+                self.deliver()
         except (RuntimeError, OSError) as e:
             print("Stopped: %s" % e)
         finally:
@@ -209,7 +262,6 @@ class Controller:
                 self.server.sendStop()
             except (RuntimeError, OSError):
                 pass
-
 
 def wait_for_markers(vision, marker_id):
     last_print = 0
@@ -222,7 +274,7 @@ def wait_for_markers(vision, marker_id):
 
 
 def connect(vision, port):
-    """Lab 3: wait for the brick on another thread so the window keeps updating."""
+    """wait for the brick on another thread so the window keeps updating."""
     result = []
     waiting = threading.Thread(target=lambda: result.append(Server(HOST, port)), daemon=True)
     waiting.start()

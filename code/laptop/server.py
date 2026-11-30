@@ -39,7 +39,8 @@ class Server:
         return {
             "status": p[0],
             "encL": int(p[1]),
-            "encR": int(p[2])
+            "encR": int(p[2]),
+            "sonar": float(p[3])        # cm straight ahead of the ultrasonic
         }
 
     def sendMove(self, turn_deg, drive_cm):
@@ -57,6 +58,14 @@ class Server:
         """Do nothing, just get the encoders"""
         return self.sendCommand("STATUS")
 
+    def sendGrab(self):
+        """Close the arm. Returns when it has closed."""
+        return self.sendCommand("GRAB")
+
+    def sendRelease(self):
+        """Open the arm"""
+        return self.sendCommand("RELEASE")
+
     def sendTermination(self):
         """Tell the brick to quit. The only message without a reply"""
         try:
@@ -69,7 +78,9 @@ class Server:
 
 HELP = """Commands:
   m <turn_deg> <drive_cm>   MOVE    e.g.  m 90 0   m 0 20   m 0 -10
-  s                         STATUS  (prints the encoders)
+  s                         STATUS  (prints the encoders and sonar)
+  g                         GRAB    (close the arm)
+  r                         RELEASE (open the arm)
   x                         STOP
   q                         quit"""
 
@@ -88,6 +99,10 @@ def main():
                     print(server.sendMove(float(parts[1]), float(parts[2])))
                 elif parts[0] == "s":
                     print(server.sendStatus())
+                elif parts[0] == "g":
+                    print(server.sendGrab())
+                elif parts[0] == "r":
+                    print(server.sendRelease())
                 elif parts[0] == "x":
                     print(server.sendStop())
                 elif parts[0] == "q":
