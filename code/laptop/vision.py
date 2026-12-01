@@ -120,19 +120,18 @@ class Vision:
                 self.H_inv = np.linalg.inv(H)
                 self.H = H
                 print("Vision: workspace caliberated")
-        # TODO raised plane: turn back on once markers 6-9 are set up
-        # # calibrate the raised plane for robot localization
-        # if self.H_raised is None:
-        #     H_raised = get_homography(corners, ids, RAISED_MARKERS)
-        #     if H_raised is not None:
-        #         self.H_raised_inv = np.linalg.inv(H_raised)
-        #         self.H_raised = H_raised
-        #         print("Vision: raised plane calibrated")
+        # calibrate the raised plane (markers 6-9, at the robot marker's height) for robot localization
+        if self.H_raised is None:
+            H_raised = get_homography(corners, ids, RAISED_MARKERS)
+            if H_raised is not None:
+                self.H_raised_inv = np.linalg.inv(H_raised)
+                self.H_raised = H_raised
+                print("Vision: raised plane calibrated")
 
-        if self.H is not None:
+        if self.H is not None and self.H_raised is not None:
             robots = dict(self._robots)
-            # TODO raised plane: use self.H_raised here instead of self.H
-            for marker_id, pose in get_robot_positions(corners, ids, self.H).items():
+            # robot markers are on the raised plane, balls stay on the floor plane (self.H)
+            for marker_id, pose in get_robot_positions(corners, ids, self.H_raised).items():
                 robots[marker_id] = (pose, n)
             self._robots = robots
             self._find_balls(frame)
@@ -174,9 +173,8 @@ class Vision:
         for marker_id, ((x, y, th), seen) in self._robots.items():
             if n - seen > POSE_MAX_AGE_FRAMES:
                 continue
-            # TODO raised plane: add raised=True to both calls
-            start = self.world_to_pixels(x, y)
-            tip = self.world_to_pixels(x + 10 * math.cos(th), y + 10 * math.sin(th))
+            start = self.world_to_pixels(x, y, True)
+            tip = self.world_to_pixels(x + 10 * math.cos(th), y + 10 * math.sin(th), True)
             cv2.arrowedLine(frame, start, tip, (255, 0, 0), 2)
             cv2.putText(frame, "id %d (%.0f, %.0f) %.0f deg" % (marker_id, x, y, math.degrees(th)), 
                         (start[0] + 10, start[1] - 10), FONT, 0.6, (255, 0, 0), 2)
@@ -193,8 +191,7 @@ class Vision:
         return int(round(u)), int(round(v))
 
     def ready(self):
-        # TODO raised plane: add  and self.H_raised is not None
-        return self.H is not None
+        return self.H is not None and self.H_raised is not None
 
     def fresh(self):
         """False if the camera has frozen."""
