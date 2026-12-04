@@ -13,6 +13,7 @@ import math
 import sys
 import threading
 import time
+import requests
 
 from config import *
 from vision import Vision
@@ -97,7 +98,7 @@ class Controller:
         self.last_frame = -1
         self.blind = 0                      # loops since the marker was last seen
         self.quit = threading.Event()       # set by main() when q is pressed
-
+        self.robot_id = robot_id # for which one to start the timer 
     # ---------------- where am I ----------------
     def camera_pose(self):
         """Camera pose with the marker's mounting angle corrected, or None."""
@@ -162,8 +163,11 @@ class Controller:
         reply = self.server.sendStatus()
 
         for step in range(MAX_STEPS):
-            if self.quit.is_set():
+            if not self.game_running():
+                self.server.sendStop()
                 return False
+            if not self.vision.fresh():
+                raise RuntimeError("Camera feed lost")
             pose = self.localize(reply)
             if self.blind > MAX_BLIND_STEPS:
                 raise RuntimeError("marker %d hidden for too long" % self.marker_id)
@@ -210,8 +214,11 @@ class Controller:
         aligned = 0
         reply = self.server.sendStatus()
         for step in range(MAX_STEPS):
-            if self.quit.is_set():
+            if not self.game_running():
+                self.server.sendStop()
                 return False
+            if not self.vision.fresh():
+                raise RuntimeError("Camera feed lost")
             pose = self.localize(reply)
             if self.blind > MAX_BLIND_STEPS:
                 raise RuntimeError("marker %d hidden for too long" % self.marker_id)
@@ -242,7 +249,11 @@ class Controller:
         """Carry the ball to this robot's basket, let it go, and back away."""
         if not self.drive_to_point(self.cfg["basket"], self.cfg["drop_cm"], "basket"):
             return False
+        if not self.game_running():
+            return False
         self.server.sendRelease()
+        if not self.game_running():
+            return False
         reply = self.server.sendMove(0, -BACK_OFF_CM)   # straight back: one EKF prediction is fine
         self.localize(reply)
         self.vision.target = None
@@ -253,15 +264,116 @@ class Controller:
         """Control thread."""
         try:
             self.start_ekf()
-            if self.drive_to_ball() and self.capture():
-                self.deliver()
-        except (RuntimeError, OSError) as e:
+            self.server.sendStop()
+
+            # wait for timer on lab cmput start
+            if not self.wait_for_start():
+                return
+            while self.game_running():
+                #check for balls
+                if not self.vision.balls():
+                    if not self.search_for_balls():#go to home to maybe uncover ballsbefore just ending
+                        break
+                    continue 
+
+                if self.drive_to_ball():
+                    self.server.sendStop()
+                    if not self.game_running():#timer done
+                        break
+
+                    if self.capture() and self.game_running():#close arm ,timer check
+                        if not self.deliver():
+                            break
+                else:
+                    self.server.sendStop()
+                    time.sleep(0.1)
+            print("game finished")
+        except (RuntimeError, OSError, requests.RequestException) as e:
             print("Stopped: %s" % e)
         finally:
             try:
                 self.server.sendStop()
             except (RuntimeError, OSError):
                 pass
+
+    # ---------------- game ----------------
+    def get_timer(self):
+        """Get the shared game timer from the lab computer.."""
+        response = requests.get(TIMER_URL, timeout=0.5)
+        response.raise_for_status()
+        return response.json()
+
+    def wait_for_start(self):
+        """Wait until the global game timer starts."""
+        print("Robot ready, waiting for game start...")
+        response = requests.post(RESET_URL, timeout=3)
+        response.raise_for_status()
+        if self.robot_id == 1: # one computer start the timer
+            input("Press ENTER when both robots are ready: ")
+            if self.quit.is_set():
+                return False
+            response = requests.post(START_URL, timeout=3)
+            response.raise_for_status()
+        while not self.quit.is_set():
+            timer = self.get_timer()
+
+            if timer["running"]:
+                print("Game started!")
+                return True
+            if timer["finished"]:
+                return False
+            time.sleep(0.1)
+        return False
+
+    def game_running(self):
+        """Check whether the robot should continue playing."""
+        if self.quit.is_set():
+            return False
+        timer = self.get_timer()
+        return timer["running"]
+    
+    def search_for_balls(self):
+        """
+        If no balls are visible, return home to uncover
+        potentially hidden balls instead of stopping the game at no detect
+        """
+        self.server.sendStop()
+        self.vision.target = None
+
+        # wait  in case a ball is temporarily hidden
+        for _ in range(10):
+            if not self.game_running():
+                return False
+
+            if self.vision.balls():
+                return True
+
+            time.sleep(0.1)
+
+        # make sure the camera is still working..
+        if not self.vision.fresh(): 
+            raise RuntimeError( "Camera feed lost")
+
+        # return home to uncover hidden balls
+        print("No balls visible, returning home")
+        home = self.cfg["home"][: 2] 
+  
+        if not self.drive_to_point(home, 5, "home"):
+            return False
+        self.vision.target = None
+
+        # wait at home for a couple secs
+        for _ in range(20):
+            if not self.game_running():
+                return False
+            if not self.vision.fresh():
+                raise RuntimeError("Camera feed lost ")
+            if self.vision.balls():
+                return True   
+            time.sleep(0.1)
+        print("No balls found after returning home, ending game")
+        return False
+
 
 def wait_for_markers(vision, marker_id):
     last_print = 0
@@ -283,8 +395,7 @@ def connect(vision, port):
     if not result:
         raise RuntimeError("could not set up the server")
     return result[0]
-
-
+    
 def main():
     robot_id = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     vision = Vision()

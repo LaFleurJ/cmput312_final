@@ -20,9 +20,11 @@ REPLY_TIMEOUT_S = 15
 # ---------------------------------------------------------------------------
 # Camera
 # ---------------------------------------------------------------------------
-#CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
-CAMERA_SOURCE = 1
-
+CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file path
+#CAMERA_SOURCE = 1
+TIMER_URL = "http://localhost:8000/timer"
+START_URL = "http://localhost:8000/start" #start the timer, only need run on one laptop
+RESET_URL = "http://localhost:8000/reset" # for if game ends from no balls, need to reset the timer
 # ---------------------------------------------------------------------------
 # ArUco markers
 # ---------------------------------------------------------------------------
@@ -62,6 +64,7 @@ ROBOTS = {
         "drop_cm": 15,           # TODO: marker centre to basket point when the box is over the basket
         "stop_cm": 4,            # TODO: marker centre to ball centre when the arm can grab
         "arm_range_cm": 5,       # MATCH: sonar distance that closes the arm
+        "home": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 10, -math.pi / 2),  # top wall, middle, facing down
     },
     2: {
         "name": "claw",
@@ -71,6 +74,7 @@ ROBOTS = {
         "drop_cm": 20,           # TODO
         "stop_cm": 15,            # TODO
         "arm_range_cm": 11,       # MATCH
+        "home": (WORKSPACE_WIDTH / 2.0, -10, math.pi / 2),  # bottom wall, middle, facing up
     },
 }
 
@@ -87,5 +91,5 @@ FULL_DEGREE = 360
 # ---------------------------------------------------------------------------
 BALL_HSV_LOW = (75, 211, 0)
 BALL_HSV_HIGH = (179, 255, 255)
-BALL_MIN_PX = 10
+BALL_MIN_PX = 5
 BALL_MAX_PX = 35

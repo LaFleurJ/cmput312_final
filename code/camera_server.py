@@ -18,7 +18,7 @@ import time
 from flask import Flask, Response, jsonify
 
 app = Flask(__name__)
-cap = cv2.VideoCapture("http://172.28.86.75:4747/video") # droid cam
+cap = cv2.VideoCapture("http://172.28.11.129:4747/video") # droid cam
 
 # shared frame for both laptops
 frame = None
@@ -26,7 +26,7 @@ frame_number = 0
 lock = threading.Lock()
 
 # shared game timer for both laptops
-GAME_DURATION = 300  # seconds
+GAME_DURATION = 180  # seconds
 game_start = None
 timer_lock = threading.Lock()
 

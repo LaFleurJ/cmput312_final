@@ -15,13 +15,13 @@ vl = 'V Low'
 vh = 'V High'
 
 # set up for video capture on camera 0
-cap = cv.VideoCapture(1)
+cap = cv.VideoCapture("http://localhost:8000/video")
 # if using firewire camera
 # cap = cv.VideoCapture(0, cv.CAP_DC1394) # firewire camera 
 
 # create window for the slidebars
 cv.namedWindow(barsWindow, flags = cv.WINDOW_AUTOSIZE)
-
+ 
 # create the sliders
 cv.createTrackbar(hl, barsWindow, 0, 179, nothing)
 cv.createTrackbar(hh, barsWindow, 0, 179, nothing)
