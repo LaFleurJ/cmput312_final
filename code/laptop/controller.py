@@ -43,9 +43,9 @@ GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight a
 NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
 
 # ---- delivery to the basket ----
-BASKET_TOL_CM = 2.0     # the basket is 20 cm wide, so arriving can be looser than at a ball
+BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so arriving can be looser than at a ball
 BASKET_ALIGN_DEG = 10
-BACK_OFF_CM = 10        # back away after letting go, so the ball stays in the basket
+BACK_OFF_CM = 20        # back away after letting go, so the ball stays in the basket
 
 # ---- test moves at the start ----
 SETTLE_S = 0.5
@@ -178,12 +178,12 @@ class Controller:
 
             #TODO: add the sonar later
             # # sonar: something is in the arm, and the camera agrees it is this ball
-            # if (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
-            #         and abs(math.degrees(delta)) < GRAB_ALIGN_DEG):
-            #     self.server.sendStop()
-            #     print("ball in the arm: sonar %.1f cm, d = %.1f cm, delta = %.1f deg"
-            #           % (reply["sonar"], d, math.degrees(delta)))
-            #     return True
+            if (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
+                    and abs(math.degrees(delta)) < GRAB_ALIGN_DEG):
+                self.server.sendStop()
+                print("ball in the arm: sonar %.1f cm, d = %.1f cm, delta = %.1f deg"
+                      % (reply["sonar"], d, math.degrees(delta)))
+                return True
 
             # camera says we're there
             done = abs(d - stop_cm) < STOP_TOL_CM and abs(math.degrees(delta)) < ALIGN_DEG
@@ -299,7 +299,7 @@ class Controller:
     # ---------------- game ----------------
     def get_timer(self):
         """Get the shared game timer from the lab computer.."""
-        response = requests.get(TIMER_URL, timeout=0.5)
+        response = requests.get(TIMER_URL, timeout=1)
         response.raise_for_status()
         return response.json()
 

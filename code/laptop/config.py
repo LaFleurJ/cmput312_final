@@ -31,7 +31,7 @@ RESET_URL = "http://localhost:8000/reset" # for if game ends from no balls, need
 ARUCO_DICT = "DICT_4X4_50"  # the dictionary the markers were printed from
 
 # measured between the CENTRES of the corner markers
-WORKSPACE_WIDTH = 50       # cm
+WORKSPACE_WIDTH = 100       # cm
 WORKSPACE_HEIGHT = 100      # cm
 
 # corner marker id -> where its centre is in the laptop frame (cm)
@@ -52,18 +52,18 @@ RAISED_MARKERS = {
 # ---------------------------------------------------------------------------
 # Robots
 # ---------------------------------------------------------------------------
-# Baskets are 20 cm wide, against a wall: robot 1's on the TOP wall, robot 2's
-# on the BOTTOM wall. "basket" is the middle of the basket (cm); move it if the
-# basket isn't centred on the wall.
+# Baskets are 30 cm long along their wall and 20 cm deep: robot 1's on the TOP
+# wall, robot 2's on the BOTTOM wall. "basket" is the middle of the basket (cm);
+# move it if the basket isn't centred on the wall.
 ROBOTS = {
     1: {
         "name": "box",
         "marker_id": 0,
         "port": DEFAULT_PORT,
         "basket": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 20),   # top wall, middle
-        "drop_cm": 15,           # TODO: marker centre to basket point when the box is over the basket
-        "stop_cm": 4,            # TODO: marker centre to ball centre when the arm can grab
-        "arm_range_cm": 5,       # MATCH: sonar distance that closes the arm
+        "drop_cm": 15,           # marker centre to basket point when the box is over the basket
+        "stop_cm": 5,            # marker centre to ball centre when the arm can grab
+        "arm_range_cm": 7,       # sonar distance that closes the arm
         "home": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 10, -math.pi / 2),  # top wall, middle, facing down
     },
     2: {
