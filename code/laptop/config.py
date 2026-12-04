@@ -24,6 +24,7 @@ CAMERA_SOURCE = "http://localhost:8000/video"  # default camera, or a video file
 #CAMERA_SOURCE = 1
 TIMER_URL = "http://localhost:8000/timer"
 START_URL = "http://localhost:8000/start" #start the timer, only need run on one laptop
+RESET_URL = "http://localhost:8000/reset" # for if game ends from no balls, need to reset the timer
 # ---------------------------------------------------------------------------
 # ArUco markers
 # ---------------------------------------------------------------------------

@@ -26,7 +26,7 @@ frame_number = 0
 lock = threading.Lock()
 
 # shared game timer for both laptops
-GAME_DURATION = 300  # seconds
+GAME_DURATION = 180  # seconds
 game_start = None
 timer_lock = threading.Lock()
 
