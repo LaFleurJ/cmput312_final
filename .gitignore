@@ -183,3 +183,6 @@ cython_debug/
 
 
 weights/clip/ViT-B-32.pt
+
+requirements.txt
+CLAUDE.md
