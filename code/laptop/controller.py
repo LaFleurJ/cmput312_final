@@ -310,7 +310,7 @@ class Controller:
             input("Press ENTER when both robots are ready: ")
             if self.quit.is_set():
                 return False
-            response = requests.get(START_URL, timeout=3)
+            response = requests.post(START_URL, timeout=3)
             response.raise_for_status()
         while not self.quit.is_set():
             timer = self.get_timer()
@@ -360,13 +360,16 @@ class Controller:
             return False
         self.vision.target = None
 
-        # wait at home until another ball is visible
-        while self.game_running(): 
+        # wait at home for a couple secs
+        for _ in range(20):
+            if not self.game_running():
+                return False
             if not self.vision.fresh():
                 raise RuntimeError("Camera feed lost ")
             if self.vision.balls():
                 return True   
             time.sleep(0.1)
+        print("No balls found after returning home, ending game")
         return False
 
 
