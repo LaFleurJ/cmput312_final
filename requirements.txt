@@ -1,3 +1,4 @@
 ultralytics
 openai-clip
 opencv-contrib-python
+flask

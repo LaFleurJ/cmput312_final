@@ -21,7 +21,9 @@ parameters = cv2.aruco.DetectorParameters()
 detector = cv2.aruco.ArucoDetector(dictionary, parameters)
 
 def main():
-    cap = cv2.VideoCapture(0)
+    # ssh tunnel get feed on ssh terminal then
+    # use "http://localhost:8000/video" instead of 0
+    cap = cv2.VideoCapture("http://localhost:8000/video")
 
     if not cap.isOpened():
         print("Could not open camera")
@@ -35,6 +37,11 @@ def main():
                 break
 
             corners, marker_ids, rejected = detector.detectMarkers(frame)
+            if marker_ids is not None:
+                print("IDs:", marker_ids)
+                print("Shape:", marker_ids.shape)
+                print("Type:", type(marker_ids))
+                cv2.aruco.drawDetectedMarkers(frame, corners, marker_ids)
 
             H = get_homography(corners, marker_ids)
 
