@@ -176,9 +176,8 @@ class Controller:
 
             d, delta = get_error(pose, target)
 
-            #TODO: add the sonar later
             # # sonar: something is in the arm, and the camera agrees it is this ball
-            if (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
+            if self.robot_id == 1 and (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
                     and abs(math.degrees(delta)) < GRAB_ALIGN_DEG):
                 self.server.sendStop()
                 print("ball in the arm: sonar %.1f cm, d = %.1f cm, delta = %.1f deg"

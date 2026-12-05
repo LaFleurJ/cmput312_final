@@ -66,6 +66,11 @@ class Server:
         """Open the arm"""
         return self.sendCommand("RELEASE")
 
+    def sendArm(self, angle, speed):
+        """Move the arm to angle (deg, measured from the release position) at speed (deg/s).
+        Returns when it has stopped."""
+        return self.sendCommand("ARM", "%.0f" % angle, "%.0f" % speed)
+
     def sendTermination(self):
         """Tell the brick to quit. The only message without a reply"""
         try:
@@ -81,6 +86,7 @@ HELP = """Commands:
   s                         STATUS  (prints the encoders and sonar)
   g                         GRAB    (close the arm)
   r                         RELEASE (open the arm)
+  a <angle> <speed>         ARM     e.g.  a -600 250   a 0 200
   x                         STOP
   q                         quit"""
 
@@ -103,6 +109,8 @@ def main():
                     print(server.sendGrab())
                 elif parts[0] == "r":
                     print(server.sendRelease())
+                elif parts[0] == "a":
+                    print(server.sendArm(float(parts[1]), float(parts[2])))
                 elif parts[0] == "x":
                     print(server.sendStop())
                 elif parts[0] == "q":

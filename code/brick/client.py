@@ -16,6 +16,7 @@ Commands (laptop -> brick), sent by laptop/server.py:
   STATUS                   do nothing, just reply
   GRAB                     close the arm (blocking)
   RELEASE                  open the arm (blocking)
+  ARM,angle,speed          move the arm to angle (deg from the release position) at speed (deg/s), blocking
   EXIT                     stop and quit (no reply)
 """
 
@@ -73,6 +74,8 @@ def handle(veh: Vehicle, parts):
         veh.grab()
     elif name == "RELEASE":
         veh.release()
+    elif name == "ARM":
+        veh.move_arm(float(parts[1]), float(parts[2]))
     else:
         return "ERR"
 

@@ -20,7 +20,7 @@ ROBOTS = {
     1: {
         "name": "box",
         "marker_id": 0,
-        "laptop_ip": "169.254.188.136", # IP of the laptop this brick is plugged into
+        "laptop_ip": "192.168.0.2", # IP of the laptop this brick is plugged into
         "laptop_port": 9999,
         "left_port": "outC",
         "right_port": "outD",
@@ -43,11 +43,11 @@ ROBOTS = {
         "ultrasonic_port": "in1",
         # Arm: claw CLOSES around the ball, OPENS to release
         "arm_port": "outC",
-        "arm_angle": -600,
+        "arm_angle": -600, # 11 cm apart
         "release_angle": 0,
-        "arm_speed": 250,
-        "release_speed": 200,
-        "arm_range_cm": 11,
+        "arm_speed": 400,
+        "release_speed": 400,
+        "arm_range_cm": 5,
     },
 }
 
