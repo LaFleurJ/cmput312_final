@@ -44,6 +44,8 @@ GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight a
 NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
 LOST_STEPS = 10         # a ball the camera hasn't seen for this many loops (~1 s) while it is
                         # still far away is gone (rolled off, hidden, in the other robot's arm)
+CLAIM_DEG = 30          # a ball within this angle of the other robot's heading, and inside its
+                        # grab zone (its stop_cm + NEAR_CM), is the other robot's: don't chase it
 
 # ---- delivery to the basket ----
 BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so arriving can be looser than at a ball
@@ -179,9 +181,23 @@ class Controller:
         now = time.time()
         self.skipped = [s for s in self.skipped if s[2] > now]
         balls = [b for b in self.vision.balls()
-                 if all(dist(b, s) >= TRACK_RADIUS_CM for s in self.skipped)]
+                 if all(dist(b, s) >= TRACK_RADIUS_CM for s in self.skipped)
+                 and not self.claimed(b)]
         pose = self.ekf.pose()
         return min(balls, key=lambda b: dist(b, pose)) if balls else None
+
+    def claimed(self, ball):
+        """
+        True if the other robot has this ball (in its box / claw) or is about to grab it:
+        the other robot is facing it (within CLAIM_DEG) and it is inside that robot's
+        grab zone (its stop_cm + NEAR_CM). False if the other robot isn't seen.
+        """
+        other = self.avoid.other_id
+        pose = self.vision.robot_pose(ROBOTS[other]["marker_id"])
+        if pose is None:
+            return False
+        d, delta = get_error(pose, ball)        # from the OTHER robot's point of view
+        return d < ROBOTS[other]["stop_cm"] + NEAR_CM and abs(math.degrees(delta)) < CLAIM_DEG
 
     def track_ball(self, target):
         """Follow the same ball. Returns (position, seen); the last position if it isn't seen."""
@@ -238,6 +254,13 @@ class Controller:
                 self.server.sendStop()
                 print("lost sight of the ball at (%.0f, %.0f), picking the next one"
                       % (target[0], target[1]))
+                return False
+
+            # the other robot has this ball now (or is about to grab it): pick another one
+            if seen and not close and self.claimed(target):
+                self.server.sendStop()
+                print("robot %d has the ball at (%.0f, %.0f), picking the next one"
+                      % (self.avoid.other_id, target[0], target[1]))
                 return False
 
             # # sonar: something is in the arm, and the camera agrees it is this ball
