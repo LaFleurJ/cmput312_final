@@ -381,7 +381,7 @@ class Controller:
         print("Robot ready, waiting for game start...")
         response = requests.post(RESET_URL, timeout=3)
         response.raise_for_status()
-        if self.robot_id == 2: # one computer start the timer
+        if self.robot_id == 1: # one computer start the timer
             input("Press ENTER when both robots are ready: ")
             if self.quit.is_set():
                 return False
