@@ -19,7 +19,7 @@ from config import *
 from vision import Vision
 from server import Server
 from localization import PoseEKF, wrap
-from avoidance import Avoidance, check_config, GIVE_WAY
+from avoidance import Avoidance, check_config, GIVE_WAY, WAITING, X_MIN, X_MAX, Y_MIN, Y_MAX
 
 # ---- steering, to tune ----
 K1 = 2.0                # turn gain (1/s)
@@ -53,6 +53,16 @@ WALL_GIVE_UP_STEPS = 20 # a wall stops us this many loops in a row on the way to
 SKIP_BALL_S = 10        # ... for this long
 BACK_OFF_STUCK_STEPS = 10  # backing off stops early if blocked this many loops in a row
 
+# ---- lining up for balls against a wall or in a corner ----
+NEAR_WALL_CM = 8        # ball centre this close to a wall's inside face = "against the wall"
+LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight out from the wall
+LINEUP_TOL_CM = 3       # close enough to the line-up point
+LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it (within
+                        # this many degrees): skip lining up
+LINEUP_MAX_STEPS = 150  # give up lining up after this many loops (~15 s)
+BACK_OUT_CM = 15        # after grabbing a ball against a wall or in a corner, reverse this far
+                        # straight back out before heading for the basket (room to turn)
+
 # ---- test moves at the start ----
 SETTLE_S = 0.5
 NEW_FRAMES = 3
@@ -84,6 +94,21 @@ def steer(d, delta, stop_cm):
     return v, w
 
 
+def approach_direction(ball):
+    """
+    Which way to drive into a ball that is against a wall, as a unit vector
+    pointing into the wall (into the corner, along its diagonal, for a corner
+    ball). None if the ball isn't near a wall.
+    """
+    x, y = ball
+    ux = -1 if x - X_MIN < NEAR_WALL_CM else (1 if X_MAX - x < NEAR_WALL_CM else 0)
+    uy = -1 if y - Y_MIN < NEAR_WALL_CM else (1 if Y_MAX - y < NEAR_WALL_CM else 0)
+    if ux == 0 and uy == 0:
+        return None
+    n = math.hypot(ux, uy)
+    return ux / n, uy / n
+
+
 def wheel_speeds(v, w, turn_sign):
     """Slide: vl = v - w*L/2, vr = v + w*L/2, then cm/s -> motor deg/s."""
     w = turn_sign * w
@@ -108,6 +133,7 @@ class Controller:
         self.avoid = Avoidance(robot_id, vision)
         self.guard = None                   # what the collision filter did on the last step
         self.skipped = []                   # [(x, y, until_time)]: balls the walls keep us from
+        self.ball_at_wall = False           # the ball being collected is against a wall / in a corner
     # ---------------- where am I ----------------
     def camera_pose(self):
         """Camera pose with the marker's mounting angle corrected, or None."""
@@ -169,6 +195,14 @@ class Controller:
         if target is None:
             print("no ball visible")
             return False
+        self.ball_at_wall = approach_direction(target) is not None
+        if not self.line_up(target):
+            self.server.sendStop()
+            if self.game_running():
+                self.skipped.append((target[0], target[1], time.time() + SKIP_BALL_S))
+                print("couldn't line up for the ball at (%.0f, %.0f), skipping it for %d s"
+                      % (target[0], target[1], SKIP_BALL_S))
+            return False
         stop_cm = self.cfg["stop_cm"]
         arm_range = self.cfg["arm_range_cm"]
         aligned = 0
@@ -206,18 +240,109 @@ class Controller:
                 return True
 
             # the body would have to go into a wall to reach this ball: try another one
-            blocked = self.guard is not None and self.guard.wall and self.guard.role != GIVE_WAY
+            blocked = (self.guard is not None and self.guard.wall and not self.guard.easing
+                       and self.guard.role not in (GIVE_WAY, WAITING))
             wall_blocked = wall_blocked + 1 if blocked else 0
             if wall_blocked >= WALL_GIVE_UP_STEPS:
                 self.server.sendStop()
                 self.skipped.append((target[0], target[1], time.time() + SKIP_BALL_S))
                 print("wall in the way of the ball at (%.0f, %.0f), skipping it for %d s"
                       % (target[0], target[1], SKIP_BALL_S))
+                if self.ball_at_wall:
+                    # still facing into the wall / corner: reverse straight out, for room to turn
+                    print("backing out from the wall")
+                    self.back_off(BACK_OUT_CM)
+                    self.ball_at_wall = False
                 return False
 
             reply = self.servo_step(pose, target, stop_cm, step)
         print("gave up")
         return False
+
+    def line_up(self, ball, reach=None, name="ball"):
+        """
+        For a ball against a wall (or in a corner), or the basket opening: drive to
+        a point straight out from the wall (on the corner's diagonal), then turn to
+        face the target, so the robot drives in square and the box/claw ends up over
+        the wall (or in the opening). reach = how far out the point is (default
+        stop_cm + LINEUP_EXTRA_CM).
+        True when lined up, or when there is nothing to do (target not near a wall,
+        or the robot is already coming in nearly square). False if it couldn't.
+        """
+        u = approach_direction(ball)
+        if u is None:
+            return True
+        pose = self.ekf.pose()
+        to_ball = math.atan2(ball[1] - pose[1], ball[0] - pose[0])
+        square = math.atan2(u[1], u[0])
+        # already coming in square: on the line straight out from the wall AND facing that way
+        if (abs(math.degrees(wrap(to_ball - square))) < LINEUP_SKIP_DEG
+                and abs(math.degrees(wrap(pose[2] - square))) < LINEUP_SKIP_DEG):
+            return True
+        if reach is None:
+            reach = self.cfg["stop_cm"] + LINEUP_EXTRA_CM
+        point = (ball[0] - u[0] * reach, ball[1] - u[1] * reach)
+        print("%s at (%.0f, %.0f) is against a wall: lining up at (%.0f, %.0f)"
+              % (name, ball[0], ball[1], point[0], point[1]))
+
+        # 1) drive to the line-up point
+        self.vision.target = point
+        self.guard = None
+        reply = self.server.sendStatus()
+        wall_blocked = 0
+        step = 0
+        while True:
+            if step >= LINEUP_MAX_STEPS:
+                print("couldn't reach the line-up point")
+                return False
+            if not self.game_running():
+                return False
+            if not self.vision.fresh():
+                raise RuntimeError("Camera feed lost")
+            pose = self.localize(reply)
+            if self.blind > MAX_BLIND_STEPS:
+                raise RuntimeError("marker %d hidden for too long" % self.marker_id)
+            if dist(pose, point) < LINEUP_TOL_CM:
+                break
+            blocked = (self.guard is not None and self.guard.wall and not self.guard.easing
+                       and self.guard.role not in (GIVE_WAY, WAITING))
+            wall_blocked = wall_blocked + 1 if blocked else 0
+            if wall_blocked >= WALL_GIVE_UP_STEPS:
+                print("wall in the way of the line-up point")
+                return False
+            reply = self.servo_step(pose, point, 0.0, step)
+            if not self.waiting_on_robot():     # time spent giving way doesn't count
+                step += 1
+
+        # 2) turn on the spot to face the ball
+        self.vision.target = ball
+        aligned = 0
+        step = 0
+        while step < LINEUP_MAX_STEPS:
+            if not self.game_running():
+                return False
+            pose = self.localize(reply)
+            if self.blind > MAX_BLIND_STEPS:
+                raise RuntimeError("marker %d hidden for too long" % self.marker_id)
+            _, delta = get_error(pose, ball)
+            aligned = aligned + 1 if abs(math.degrees(delta)) < ALIGN_DEG else 0
+            if aligned >= ALIGN_STEPS:
+                self.server.sendStop()
+                print("lined up")
+                return True
+            w = max(-W_MAX, min(W_MAX, K1 * delta))
+            v, w, self.guard = self.avoid.filter(pose, 0.0, w)
+            left, right = wheel_speeds(v, w, self.turn_sign)
+            reply = self.server.sendSpeeds(left, right)
+            time.sleep(STEP_S)
+            if not self.waiting_on_robot():     # time spent giving way doesn't count
+                step += 1
+        print("couldn't turn to face the ball")
+        return False
+
+    def waiting_on_robot(self):
+        """True while giving way to the other robot or waiting for it to move away."""
+        return self.guard is not None and self.guard.role in (GIVE_WAY, WAITING)
 
     def servo_step(self, pose, goal, stop_cm, step):
         """One PBVS step toward goal: steer, send the wheel speeds, return the brick's reply."""
@@ -246,7 +371,8 @@ class Controller:
         aligned = 0
         self.guard = None
         reply = self.server.sendStatus()
-        for step in range(MAX_STEPS):
+        step = 0
+        while step < MAX_STEPS:
             if not self.game_running():
                 self.server.sendStop()
                 return False
@@ -258,8 +384,8 @@ class Controller:
 
             d, delta = get_error(pose, goal)
             facing = abs(math.degrees(delta)) < BASKET_ALIGN_DEG
-            at_wall = (self.guard is not None and self.guard.wall
-                       and self.guard.role != GIVE_WAY and d > stop_cm)
+            at_wall = (self.guard is not None and self.guard.ahead
+                       and self.guard.role not in (GIVE_WAY, WAITING) and d > stop_cm)
             done = facing and (abs(d - stop_cm) < BASKET_TOL_CM or at_wall)
             aligned = aligned + 1 if done else 0
             if aligned >= ALIGN_STEPS:
@@ -268,6 +394,8 @@ class Controller:
                 return True
 
             reply = self.servo_step(pose, goal, stop_cm, step)
+            if not self.waiting_on_robot():     # time spent giving way doesn't count
+                step += 1
         self.server.sendStop()
         print("gave up on the %s" % name)
         return False
@@ -283,6 +411,17 @@ class Controller:
 
     def deliver(self):
         """Carry the ball to this robot's basket, let it go, and back away."""
+        if self.ball_at_wall:
+            # it was against a wall or in a corner: reverse straight out first, for room to turn
+            print("backing out from the wall")
+            self.back_off(BACK_OUT_CM)
+            self.ball_at_wall = False
+        # face the basket opening square before driving in (as for a ball against a wall)
+        basket = self.cfg["basket"]
+        if not self.line_up(basket, self.cfg["drop_cm"] + LINEUP_EXTRA_CM, "basket"):
+            if not self.game_running():
+                return False
+            print("couldn't line up with the basket, driving straight to it")
         if not self.drive_to_point(self.cfg["basket"], self.cfg["drop_cm"], "basket"):
             return False
         if not self.game_running():
@@ -471,7 +610,7 @@ def connect(vision, port):
     
 def main():
     robot_id = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    check_config()      # collision avoidance needs the measurements in config.py
+    check_config(robot_id)  # collision avoidance needs this robot's measurements in config.py
     vision = Vision()
     wait_for_markers(vision, ROBOTS[robot_id]["marker_id"])
     server = connect(vision, ROBOTS[robot_id]["port"])
