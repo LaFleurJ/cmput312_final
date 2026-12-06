@@ -36,7 +36,7 @@ ALIGN_STEPS = 3         # for this many loops in a row
 # ---- loop ----
 STEP_S = 0.1            # about 10 commands per second (must stay below WATCHDOG_S)
 MAX_STEPS = 400         # give up after this many loops
-MAX_BLIND_STEPS = 20    # stop after this many loops without seeing the marker
+MAX_BLIND_STEPS = 40    # stop after this many loops without seeing the marker
 TRACK_RADIUS_CM = 10    # a ball this close to the target is the same ball
 
 # ---- capture: the sonar decides when to close the arm ----
