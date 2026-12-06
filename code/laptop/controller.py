@@ -42,7 +42,7 @@ TRACK_RADIUS_CM = 10    # a ball this close to the target is the same ball
 # ---- capture: the sonar decides when to close the arm ----
 GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight ahead
 NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
-LOST_STEPS = 20         # a ball the camera hasn't seen for this many loops (~1 s) while it is
+LOST_STEPS = 10         # a ball the camera hasn't seen for this many loops (~1 s) while it is
                         # still far away is gone (rolled off, hidden, in the other robot's arm)
 
 # ---- delivery to the basket ----
