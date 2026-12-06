@@ -42,6 +42,8 @@ TRACK_RADIUS_CM = 10    # a ball this close to the target is the same ball
 # ---- capture: the sonar decides when to close the arm ----
 GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight ahead
 NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
+LOST_STEPS = 20         # a ball the camera hasn't seen for this many loops (~1 s) while it is
+                        # still far away is gone (rolled off, hidden, in the other robot's arm)
 
 # ---- delivery to the basket ----
 BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so arriving can be looser than at a ball
@@ -182,9 +184,11 @@ class Controller:
         return min(balls, key=lambda b: dist(b, pose)) if balls else None
 
     def track_ball(self, target):
-        """Follow the same ball; keep its last position if the robot hides it"""
+        """Follow the same ball. Returns (position, seen); the last position if it isn't seen."""
         near = [b for b in self.vision.balls() if dist(b, target) < TRACK_RADIUS_CM]
-        return min(near, key=lambda b: dist(b, target)) if near else target
+        if near:
+            return min(near, key=lambda b: dist(b, target)), True
+        return target, False
 
     def drive_to_ball(self):
         """
@@ -207,6 +211,7 @@ class Controller:
         arm_range = self.cfg["arm_range_cm"]
         aligned = 0
         wall_blocked = 0
+        lost = 0
         self.guard = None
         reply = self.server.sendStatus()
 
@@ -219,10 +224,21 @@ class Controller:
             pose = self.localize(reply)
             if self.blind > MAX_BLIND_STEPS:
                 raise RuntimeError("marker %d hidden for too long" % self.marker_id)
-            target = self.track_ball(target)
+            target, seen = self.track_ball(target)
             self.vision.target = target
 
             d, delta = get_error(pose, target)
+
+            # haven't seen this ball for LOST_STEPS loops in a row: stop chasing it, and
+            # run() calls drive_to_ball() again, which picks the next nearest visible ball.
+            # Close to the ball our own box / claw covers it, so those loops don't count.
+            close = d < stop_cm + NEAR_CM
+            lost = 0 if (seen or close) else lost + 1
+            if lost >= LOST_STEPS:
+                self.server.sendStop()
+                print("lost sight of the ball at (%.0f, %.0f), picking the next one"
+                      % (target[0], target[1]))
+                return False
 
             # # sonar: something is in the arm, and the camera agrees it is this ball
             if self.robot_id == 1 and (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
