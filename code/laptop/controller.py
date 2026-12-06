@@ -180,10 +180,10 @@ class Controller:
     def pick_ball(self):
         now = time.time()
         self.skipped = [s for s in self.skipped if s[2] > now]
-        balls = [b for b in self.vision.balls()
+        pose = self.ekf.pose()
+        balls = [b for b in self.vision.balls(pose)
                  if all(dist(b, s) >= TRACK_RADIUS_CM for s in self.skipped)
                  and not self.claimed(b)]
-        pose = self.ekf.pose()
         return min(balls, key=lambda b: dist(b, pose)) if balls else None
 
     def claimed(self, ball):
@@ -201,7 +201,7 @@ class Controller:
 
     def track_ball(self, target):
         """Follow the same ball. Returns (position, seen); the last position if it isn't seen."""
-        near = [b for b in self.vision.balls() if dist(b, target) < TRACK_RADIUS_CM]
+        near = [b for b in self.vision.balls(self.ekf.pose()) if dist(b, target) < TRACK_RADIUS_CM]
         if near:
             return min(near, key=lambda b: dist(b, target)), True
         return target, False
@@ -560,7 +560,7 @@ class Controller:
         print("Robot ready, waiting for game start...")
         response = requests.post(RESET_URL, timeout=3)
         response.raise_for_status()
-        if self.robot_id == 1: # one computer start the timer
+        if self.robot_id == 2: # one computer start the timer
             input("Press ENTER when both robots are ready: ")
             if self.quit.is_set():
                 return False

@@ -75,6 +75,19 @@ def get_robot_positions(corners, marker_ids, H):
         robot_positions[marker_id] = (cx, cy, math.atan2(fy - cy, fx - cx))
     return robot_positions
 
+def cluster_target(centre, size, near):
+    """
+    Where to aim at a cluster of radius `size` cm: CLUSTER_DEPTH_CM in from its edge,
+    on the side facing `near` (the robot).
+    """
+    dx, dy = near[0] - centre[0], near[1] - centre[1]
+    n = math.hypot(dx, dy)
+    if n == 0:
+        return centre
+    offset = max(0.0, size - CLUSTER_DEPTH_CM)     # from the centre, toward the robot
+    step = min(offset, n)                           # never past the robot
+    return centre[0] + dx / n * step, centre[1] + dy / n * step
+
 class Vision:
     def __init__(self, source=CAMERA_SOURCE, start=True):
         dictionary = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, ARUCO_DICT))
@@ -84,7 +97,7 @@ class Vision:
         self.H_raised = None       # raised plane pixels -> cm
         self.H_raised_inv = None   # cm -> raised plane pixels
         self._robots = {}      # marker_id -> (pose, frame number it was seen in)
-        self._balls = []       # [x, y] in cm
+        self._balls = []       # [((x, y), size), ...] in cm; size = cluster radius, None for one ball
         self._balls_pixels = []  # [(u, v, r), ...] for drawing
         self.target = None
         self.frame = None
@@ -157,7 +170,13 @@ class Vision:
             x, y = pixel_to_workspace((u, v), self.H)
             if (-BALL_MARGIN_CM <= x <= WORKSPACE_WIDTH + BALL_MARGIN_CM
                 and -BALL_MARGIN_CM <= y <= WORKSPACE_HEIGHT + BALL_MARGIN_CM):
-                balls.append((x, y))
+                size = None
+                if r >= CLUSTER_MIN_PX:
+                    # several balls touching: its radius in cm, from a circle with the same area
+                    r_area = math.sqrt(cv2.contourArea(c) / math.pi)
+                    ex, ey = pixel_to_workspace((u + r_area, v), self.H)
+                    size = math.hypot(ex - x, ey - y)
+                balls.append(((x, y), size))
                 pixels.append((u, v, r))
         self._balls, self._balls_pixels = balls, pixels
 
@@ -206,9 +225,19 @@ class Vision:
             return None
         return entry[0]
 
-    def balls(self):
-        """[(x, y), ...] in cm from the latest frame."""
-        return list(self._balls) if self.fresh() else []
+    def balls(self, near=None):
+        """
+        [(x, y), ...] in cm from the latest frame. Touching balls make one blob (a
+        cluster) whose centre can't be reached; with near = the robot's (x, y), a
+        cluster gives the point CLUSTER_DEPTH_CM in from its edge facing the robot instead.
+        """
+        if not self.fresh():
+            return []
+        found = self._balls
+        if near is None:
+            return [centre for centre, size in found]
+        return [centre if size is None else cluster_target(centre, size, near)
+                for centre, size in found]
 
     def wait_for_new_frames(self, count, timeout=2.0):
         """Lab 3's NEW_FRAMES wait. False if the camera didn't deliver in time."""
