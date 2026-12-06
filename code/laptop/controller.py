@@ -426,6 +426,7 @@ class Controller:
             return False
         if not self.game_running():
             return False
+        self.server.sendMove(0, BACK_OFF_CM/2)
         self.server.sendRelease()
         if not self.game_running():
             return False
