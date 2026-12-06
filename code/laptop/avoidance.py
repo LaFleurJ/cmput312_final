@@ -212,9 +212,7 @@ class Avoidance:
         self.other_smooth = None            # smoothed pose of the other robot (distance checks)
 
     def other_pose(self):
-        return self.vision.robot_pose(ROBOTS[self.other_id]["marker_id"],
-                                      max_age_frames=OTHER_MAX_AGE_FRAMES)
-
+        return self.vision.robot_pose(ROBOTS[self.other_id]["marker_id"])
     def update_role(self, pose, other):
         """
         Decide who goes once per encounter (see the top of the file). Uses the
