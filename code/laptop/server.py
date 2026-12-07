@@ -70,7 +70,11 @@ class Server:
         """Move the arm to angle (deg, measured from the release position) at speed (deg/s).
         Returns when it has stopped."""
         return self.sendCommand("ARM", "%.0f" % angle, "%.0f" % speed)
-
+    
+    def sendSound(self, sound):
+        """Play a sound on the brick."""
+        return self.sendCommand(sound)
+    
     def sendTermination(self):
         """Tell the brick to quit. The only message without a reply"""
         try:
