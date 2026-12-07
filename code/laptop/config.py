@@ -74,10 +74,10 @@ ROBOTS = {
         "port": DEFAULT_PORT,
         "basket": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 10),        # top wall, middle, on the corner-marker line
         "drop_cm": 10,           # marker centre to basket point when the box is over the basket
-        "stop_cm": 10,            # marker centre to ball centre when the arm can grab
+        "stop_cm": 10.5,            # marker centre to ball centre when the arm can grab
         "arm_range_cm": 7,       # sonar distance that closes the arm
         "home": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 10, -math.pi / 2),  # top wall, middle, facing down
-        "body_cm":    {"front": 9.5, "back": 10.5, "left": 7.5, "right": 7.5},  # TODO: measure
+        "body_cm":    {"front": 8, "back": 10.5, "left": 7.5, "right": 7.5},  # TODO: measure
         "outline_cm": {"front": 12.5, "back": 10.5, "left": 7.5, "right": 7.5},  # TODO: measure
     },
     2: {
