@@ -442,6 +442,24 @@ class Controller:
         print("gave up on the %s" % name)
         return False
 
+    def wiggle(self, direction=1, speed=100, repeats=3):
+        """Wiggle forward (1), backward (-1), or in place (0). (for the win and lose behaviours lol)"""
+        try:
+            for _ in range(repeats):
+                if self.quit.is_set():
+                    break
+                self.server.sendSpeeds(
+                    direction * speed - 60,
+                    direction * speed + 60)
+                time.sleep(0.25)
+
+                self.server.sendSpeeds(
+                    direction * speed + 60,
+                    direction * speed - 60)
+                time.sleep(0.25)
+        finally:
+            self.server.sendStop()
+
     def capture(self):
         """The sonar saw the ball in the arm: close it."""
         reply = self.server.sendGrab()
@@ -545,6 +563,9 @@ class Controller:
                 else:
                     self.idle_step()
             print("game finished")
+            self.server.sendStop()
+            if not self.quit.is_set():
+                self.game_result()
         except (RuntimeError, OSError, requests.RequestException) as e:
             print("Stopped: %s" % e)
         finally:
@@ -563,6 +584,7 @@ class Controller:
     def wait_for_start(self):
         """Wait until the global game timer starts."""
         print("Robot ready, waiting for game start...")
+        self.server.sendSound("READY")
         response = requests.post(RESET_URL, timeout=3)
         response.raise_for_status()
         if self.robot_id == 1: # one computer start the timer
@@ -576,11 +598,31 @@ class Controller:
 
             if timer["running"]:
                 print("Game started!")
+                self.server.sendSound("START")
                 return True
             if timer["finished"]:
                 return False
             time.sleep(0.1)
         return False
+
+    def game_result(self):
+        """Manually enter the winner and play the result."""
+        while not self.quit.is_set():
+            winner = input("Winner (1, 2, or 0 for tie): ").strip()
+            if self.quit.is_set():
+                return
+            if winner not in ("0", "1", "2"):
+                continue
+            if winner == "0":
+                self.server.sendSound("TIE")
+                self.wiggle(0, 100, 2)
+            elif int(winner) == self.robot_id:
+                self.server.sendSound("WIN")
+                self.wiggle(1, 100, 3)
+            else:
+                self.server.sendSound("LOSE")
+                self.wiggle(-1, 60, 3)
+            return
 
     def game_running(self):
         """Check whether the robot should continue playing."""
@@ -629,6 +671,8 @@ class Controller:
                 return True   
             self.idle_step()
         print("No balls found after returning home, ending game")
+        self.server.sendStop()
+        self.server.sendSound("GIVEUP")
         return False
 
 

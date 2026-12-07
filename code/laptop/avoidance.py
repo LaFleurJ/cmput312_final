@@ -60,7 +60,7 @@ SUBSTEPS = 4              # points checked along that path (catches corners swin
 EPS = 0.05                # cm: "no worse than now" tolerance (camera noise)
 
 # ---- walls ----
-WALL_MARGIN_CM = 1      # keep the body this far from the inside face of the walls (> camera noise)
+WALL_MARGIN_CM = 0.5      # keep the body this far from the inside face of the walls (> camera noise)
 
 # ---- robot <-> robot (gaps between the outlines, cm) ----
 ROBOT_MIN_GAP_CM = 4.0    # nobody drives closer than this (each robot assumes the other stands
