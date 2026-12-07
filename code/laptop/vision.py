@@ -14,6 +14,9 @@ BALL_MARGIN_CM = 5
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 POSE_MAX_AGE_FRAMES = 2  # smaller than the controller's newframes (3)
 STALE_S = 0.5            # camera frozen during this time
+# target cross colours (OpenCV colours are BGR); both stand out on a neon pink ball
+BALL_TARGET_COLOUR = (0, 255, 255)   # yellow: the ball being collected
+POINT_TARGET_COLOUR = (0, 255, 0)    # green: a point to drive to (line-up point, basket, home)
 def pixel_to_workspace(point, H):
     """
     Use for localization of the point of the robot using the homography matrix
@@ -75,6 +78,19 @@ def get_robot_positions(corners, marker_ids, H):
         robot_positions[marker_id] = (cx, cy, math.atan2(fy - cy, fx - cx))
     return robot_positions
 
+def cluster_target(centre, size, near):
+    """
+    Where to aim at a cluster of radius `size` cm: CLUSTER_DEPTH_CM in from its edge,
+    on the side facing `near` (the robot).
+    """
+    dx, dy = near[0] - centre[0], near[1] - centre[1]
+    n = math.hypot(dx, dy)
+    if n == 0:
+        return centre
+    offset = max(0.0, size - CLUSTER_DEPTH_CM)     # from the centre, toward the robot
+    step = min(offset, n)                           # never past the robot
+    return centre[0] + dx / n * step, centre[1] + dy / n * step
+
 class Vision:
     def __init__(self, source=CAMERA_SOURCE, start=True):
         dictionary = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, ARUCO_DICT))
@@ -84,9 +100,10 @@ class Vision:
         self.H_raised = None       # raised plane pixels -> cm
         self.H_raised_inv = None   # cm -> raised plane pixels
         self._robots = {}      # marker_id -> (pose, frame number it was seen in)
-        self._balls = []       # [x, y] in cm
+        self._balls = []       # [((x, y), size), ...] in cm; size = cluster radius, None for one ball
         self._balls_pixels = []  # [(u, v, r), ...] for drawing
-        self.target = None
+        self.target = None     # (x, y) cm the robot is driving to, drawn as a cross; None = none
+        self.target_name = None  # "ball" (yellow cross), or "line-up", "basket", "home" (green)
         self.frame = None
         self.frame_count = 0
         self.last_frame_time = 0.0
@@ -157,7 +174,13 @@ class Vision:
             x, y = pixel_to_workspace((u, v), self.H)
             if (-BALL_MARGIN_CM <= x <= WORKSPACE_WIDTH + BALL_MARGIN_CM
                 and -BALL_MARGIN_CM <= y <= WORKSPACE_HEIGHT + BALL_MARGIN_CM):
-                balls.append((x, y))
+                size = None
+                if r >= CLUSTER_MIN_PX:
+                    # several balls touching: its radius in cm, from a circle with the same area
+                    r_area = math.sqrt(cv2.contourArea(c) / math.pi)
+                    ex, ey = pixel_to_workspace((u + r_area, v), self.H)
+                    size = math.hypot(ex - x, ey - y)
+                balls.append(((x, y), size))
                 pixels.append((u, v, r))
         self._balls, self._balls_pixels = balls, pixels
 
@@ -179,8 +202,12 @@ class Vision:
             cv2.putText(frame, "id %d (%.0f, %.0f) %.0f deg" % (marker_id, x, y, math.degrees(th)), 
                         (start[0] + 10, start[1] - 10), FONT, 0.6, (255, 0, 0), 2)
         if self.target is not None:
-            # green target cross: stands out on a neon pink ball (OpenCV colours are BGR)
-            cv2.drawMarker(frame, self.world_to_pixels(*self.target), (0, 255, 0), cv2.MARKER_CROSS, 30, 3)
+            # what the robot is driving to: yellow = the ball, green = a point; labelled
+            colour = BALL_TARGET_COLOUR if self.target_name == "ball" else POINT_TARGET_COLOUR
+            u, v = self.world_to_pixels(*self.target)
+            cv2.drawMarker(frame, (u, v), colour, cv2.MARKER_CROSS, 30, 3)
+            if self.target_name:
+                cv2.putText(frame, self.target_name, (u + 18, v - 18), FONT, 0.6, colour, 2)
 
     def world_to_pixels(self, x, y, raised=False):
         if raised:
@@ -206,9 +233,19 @@ class Vision:
             return None
         return entry[0]
 
-    def balls(self):
-        """[(x, y), ...] in cm from the latest frame."""
-        return list(self._balls) if self.fresh() else []
+    def balls(self, near=None):
+        """
+        [(x, y), ...] in cm from the latest frame. Touching balls make one blob (a
+        cluster) whose centre can't be reached; with near = the robot's (x, y), a
+        cluster gives the point CLUSTER_DEPTH_CM in from its edge facing the robot instead.
+        """
+        if not self.fresh():
+            return []
+        found = self._balls
+        if near is None:
+            return [centre for centre, size in found]
+        return [centre if size is None else cluster_target(centre, size, near)
+                for centre, size in found]
 
     def wait_for_new_frames(self, count, timeout=2.0):
         """Lab 3's NEW_FRAMES wait. False if the camera didn't deliver in time."""
