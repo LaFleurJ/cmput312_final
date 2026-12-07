@@ -468,12 +468,13 @@ class Controller:
             return False
         if not self.game_running():
             return False
-        self.server.sendMove(0, BACK_OFF_CM/2)
+        into_basket = BACK_OFF_CM /2 if self.robot_id == 2 else BACK_OFF_CM
+        self.server.sendMove(0, into_basket)
         self.server.sendRelease()
         if not self.game_running():
             return False
         self.vision.target = None
-        self.back_off(BACK_OFF_CM)
+        self.back_off(into_basket+BACK_OFF_CM)
         print("ball delivered")
         return True
 
