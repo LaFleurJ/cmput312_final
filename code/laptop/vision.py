@@ -14,6 +14,9 @@ BALL_MARGIN_CM = 5
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 POSE_MAX_AGE_FRAMES = 2  # smaller than the controller's newframes (3)
 STALE_S = 0.5            # camera frozen during this time
+# target cross colours (OpenCV colours are BGR); both stand out on a neon pink ball
+BALL_TARGET_COLOUR = (0, 255, 255)   # yellow: the ball being collected
+POINT_TARGET_COLOUR = (0, 255, 0)    # green: a point to drive to (line-up point, basket, home)
 def pixel_to_workspace(point, H):
     """
     Use for localization of the point of the robot using the homography matrix
@@ -99,7 +102,8 @@ class Vision:
         self._robots = {}      # marker_id -> (pose, frame number it was seen in)
         self._balls = []       # [((x, y), size), ...] in cm; size = cluster radius, None for one ball
         self._balls_pixels = []  # [(u, v, r), ...] for drawing
-        self.target = None
+        self.target = None     # (x, y) cm the robot is driving to, drawn as a cross; None = none
+        self.target_name = None  # "ball" (yellow cross), or "line-up", "basket", "home" (green)
         self.frame = None
         self.frame_count = 0
         self.last_frame_time = 0.0
@@ -198,8 +202,12 @@ class Vision:
             cv2.putText(frame, "id %d (%.0f, %.0f) %.0f deg" % (marker_id, x, y, math.degrees(th)), 
                         (start[0] + 10, start[1] - 10), FONT, 0.6, (255, 0, 0), 2)
         if self.target is not None:
-            # green target cross: stands out on a neon pink ball (OpenCV colours are BGR)
-            cv2.drawMarker(frame, self.world_to_pixels(*self.target), (0, 255, 0), cv2.MARKER_CROSS, 30, 3)
+            # what the robot is driving to: yellow = the ball, green = a point; labelled
+            colour = BALL_TARGET_COLOUR if self.target_name == "ball" else POINT_TARGET_COLOUR
+            u, v = self.world_to_pixels(*self.target)
+            cv2.drawMarker(frame, (u, v), colour, cv2.MARKER_CROSS, 30, 3)
+            if self.target_name:
+                cv2.putText(frame, self.target_name, (u + 18, v - 18), FONT, 0.6, colour, 2)
 
     def world_to_pixels(self, x, y, raised=False):
         if raised:

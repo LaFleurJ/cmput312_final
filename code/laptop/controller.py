@@ -245,7 +245,7 @@ class Controller:
             if self.blind > MAX_BLIND_STEPS:
                 raise RuntimeError("marker %d hidden for too long" % self.marker_id)
             target, seen = self.track_ball(target)
-            self.vision.target = target
+            self.vision.target, self.vision.target_name = target, "ball"
 
             d, delta = get_error(pose, target)
 
@@ -329,7 +329,7 @@ class Controller:
               % (name, ball[0], ball[1], point[0], point[1]))
 
         # 1) drive to the line-up point
-        self.vision.target = point
+        self.vision.target, self.vision.target_name = point, "line-up"
         self.guard = None
         reply = self.server.sendStatus()
         wall_blocked = 0
@@ -358,7 +358,7 @@ class Controller:
                 step += 1
 
         # 2) turn on the spot to face the ball
-        self.vision.target = ball
+        self.vision.target, self.vision.target_name = ball, name
         aligned = 0
         step = 0
         while step < LINEUP_MAX_STEPS:
@@ -410,7 +410,7 @@ class Controller:
         PBVS to a fixed point (no ball tracking, no sonar). True when stop_cm away and
         facing it, or facing it with a wall stopping the body (as close as the walls allow).
         """
-        self.vision.target = goal
+        self.vision.target, self.vision.target_name = goal, name
         aligned = 0
         self.guard = None
         reply = self.server.sendStatus()
@@ -480,6 +480,7 @@ class Controller:
 
     def back_off(self, distance_cm):
         """Reverse distance_cm, checking walls and the other robot on the way."""
+        self.vision.target = None           # no cross while reversing: we aren't driving to anything
         reply = self.server.sendStatus()
         start, stuck = None, 0
         for step in range(MAX_STEPS):
@@ -564,7 +565,7 @@ class Controller:
         print("Robot ready, waiting for game start...")
         response = requests.post(RESET_URL, timeout=3)
         response.raise_for_status()
-        if self.robot_id == 2: # one computer start the timer
+        if self.robot_id == 1: # one computer start the timer
             input("Press ENTER when both robots are ready: ")
             if self.quit.is_set():
                 return False
