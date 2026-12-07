@@ -17,14 +17,17 @@ Commands (laptop -> brick), sent by laptop/server.py:
   GRAB                     close the arm (blocking)
   RELEASE                  open the arm (blocking)
   ARM,angle,speed          move the arm to angle (deg from the release position) at speed (deg/s), blocking
-  EXIT                     stop and quit (no reply)
 """
 
 import socket
 import sys
+import os
 
 from robot_config import *
-from vehicle import * 
+from vehicle import *
+# import sounds from parent directory
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sounds
 
 # if the laptop sends nothing for this long, stop the wheels
 WATCHDOG_S = 0.4
@@ -72,10 +75,27 @@ def handle(veh: Vehicle, parts):
         pass
     elif name == "GRAB":
         veh.grab()
+        sounds.capture()
     elif name == "RELEASE":
         veh.release()
+        sounds.delivery()
     elif name == "ARM":
         veh.move_arm(float(parts[1]), float(parts[2]))
+    elif name == "READY":
+        sounds.ready()
+    elif name == "START":
+        sounds.start()
+    elif name == "GIVEUP":
+        sounds.give_up()
+    elif name == "WIN":
+        veh.stop()
+        sounds.win()
+    elif name == "LOSE":
+        veh.stop()
+        sounds.lose()
+    elif name == "TIE":
+        veh.stop()
+        sounds.tie()
     else:
         return "ERR"
 
