@@ -64,7 +64,8 @@ LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight 
 LINEUP_TOL_CM = 3       # close enough to the line-up point
 LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it (within
                         # this many degrees): skip lining up
-LINEUP_MAX_STEPS = 150  # give up lining up after this many loops (~15 s)
+LINEUP_TIMEOUT_S = 30   # give up lining up after this many seconds (stuck, or the other robot
+                        # in the way): the ball is then skipped for SKIP_BALL_S, try another
 BACK_OUT_CM = 15        # after grabbing a ball against a wall or in a corner, reverse this far
                         # straight back out before heading for the basket (room to turn)
 
@@ -328,6 +329,8 @@ class Controller:
         print("%s at (%.0f, %.0f) is against a wall: lining up at (%.0f, %.0f)"
               % (name, ball[0], ball[1], point[0], point[1]))
 
+        deadline = time.time() + LINEUP_TIMEOUT_S   # for the whole line-up, both parts
+
         # 1) drive to the line-up point
         self.vision.target, self.vision.target_name = point, "line-up"
         self.guard = None
@@ -335,8 +338,8 @@ class Controller:
         wall_blocked = 0
         step = 0
         while True:
-            if step >= LINEUP_MAX_STEPS:
-                print("couldn't reach the line-up point")
+            if time.time() > deadline:
+                print("couldn't reach the line-up point in %d s" % LINEUP_TIMEOUT_S)
                 return False
             if not self.game_running():
                 return False
@@ -354,14 +357,12 @@ class Controller:
                 print("wall in the way of the line-up point")
                 return False
             reply = self.servo_step(pose, point, 0.0, step)
-            if not self.waiting_on_robot():     # time spent giving way doesn't count
-                step += 1
+            step += 1                           # only for how often servo_step prints
 
         # 2) turn on the spot to face the ball
         self.vision.target, self.vision.target_name = ball, name
         aligned = 0
-        step = 0
-        while step < LINEUP_MAX_STEPS:
+        while time.time() <= deadline:
             if not self.game_running():
                 return False
             pose = self.localize(reply)
@@ -378,9 +379,7 @@ class Controller:
             left, right = wheel_speeds(v, w, self.turn_sign)
             reply = self.server.sendSpeeds(left, right)
             time.sleep(STEP_S)
-            if not self.waiting_on_robot():     # time spent giving way doesn't count
-                step += 1
-        print("couldn't turn to face the ball")
+        print("couldn't turn to face the %s in %d s" % (name, LINEUP_TIMEOUT_S))
         return False
 
     def waiting_on_robot(self):
