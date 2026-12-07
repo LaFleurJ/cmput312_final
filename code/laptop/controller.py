@@ -59,7 +59,7 @@ BACK_OFF_STUCK_STEPS = 10  # backing off stops early if blocked this many loops 
 
 # ---- lining up for balls against a wall or in a corner ----
 NEAR_WALL_CM = 8        # ball centre this close to a wall's inside face = "against the wall"
-CORNER_CM = 5           # ball centre this close to TWO walls = a corner ball (diagonal approach)
+CORNER_CM = 10           # ball centre this close to TWO walls = a corner ball (diagonal approach)
 LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight out from the wall
 LINEUP_TOL_CM = 3       # close enough to the line-up point
 LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it (within
