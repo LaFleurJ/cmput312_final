@@ -19,7 +19,7 @@ from config import *
 from vision import Vision
 from server import Server
 from localization import PoseEKF, wrap
-from avoidance import Avoidance, check_config, GIVE_WAY, WAITING, X_MIN, X_MAX, Y_MIN, Y_MAX
+from avoidance import Avoidance, check_config, FREE, APART, PAUSE, X_MIN, X_MAX, Y_MIN, Y_MAX
 
 # ---- steering, to tune ----
 K1 = 2.0                # turn gain (1/s)
@@ -59,6 +59,7 @@ BACK_OFF_STUCK_STEPS = 10  # backing off stops early if blocked this many loops 
 
 # ---- lining up for balls against a wall or in a corner ----
 NEAR_WALL_CM = 8        # ball centre this close to a wall's inside face = "against the wall"
+CORNER_CM = 5           # ball centre this close to TWO walls = a corner ball (diagonal approach)
 LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight out from the wall
 LINEUP_TOL_CM = 3       # close enough to the line-up point
 LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it (within
@@ -100,17 +101,20 @@ def steer(d, delta, stop_cm):
 
 def approach_direction(ball):
     """
-    Which way to drive into a ball that is against a wall, as a unit vector
-    pointing into the wall (into the corner, along its diagonal, for a corner
-    ball). None if the ball isn't near a wall.
+    Which way to drive into a ball near a wall, as a unit vector pointing into
+    the wall: None if the ball isn't near a wall (approach it normally).
+      - within CORNER_CM of two walls: a corner ball, along the corner's diagonal
+      - otherwise within NEAR_WALL_CM of a wall: square to that wall (the nearer
+        one if it is near two walls)
     """
     x, y = ball
-    ux = -1 if x - X_MIN < NEAR_WALL_CM else (1 if X_MAX - x < NEAR_WALL_CM else 0)
-    uy = -1 if y - Y_MIN < NEAR_WALL_CM else (1 if Y_MAX - y < NEAR_WALL_CM else 0)
-    if ux == 0 and uy == 0:
+    dx = (x - X_MIN, -1) if x - X_MIN <= X_MAX - x else (X_MAX - x, 1)   # (distance, side)
+    dy = (y - Y_MIN, -1) if y - Y_MIN <= Y_MAX - y else (Y_MAX - y, 1)
+    if dx[0] < CORNER_CM and dy[0] < CORNER_CM:
+        return dx[1] / math.sqrt(2), dy[1] / math.sqrt(2)
+    if min(dx[0], dy[0]) >= NEAR_WALL_CM:
         return None
-    n = math.hypot(ux, uy)
-    return ux / n, uy / n
+    return (dx[1], 0) if dx[0] <= dy[0] else (0, dy[1])
 
 
 def wheel_speeds(v, w, turn_sign):
@@ -280,7 +284,7 @@ class Controller:
 
             # the body would have to go into a wall to reach this ball: try another one
             blocked = (self.guard is not None and self.guard.wall and not self.guard.easing
-                       and self.guard.role not in (GIVE_WAY, WAITING))
+                       and self.guard.state == FREE)
             wall_blocked = wall_blocked + 1 if blocked else 0
             if wall_blocked >= WALL_GIVE_UP_STEPS:
                 self.server.sendStop()
@@ -344,7 +348,7 @@ class Controller:
             if dist(pose, point) < LINEUP_TOL_CM:
                 break
             blocked = (self.guard is not None and self.guard.wall and not self.guard.easing
-                       and self.guard.role not in (GIVE_WAY, WAITING))
+                       and self.guard.state == FREE)
             wall_blocked = wall_blocked + 1 if blocked else 0
             if wall_blocked >= WALL_GIVE_UP_STEPS:
                 print("wall in the way of the line-up point")
@@ -380,8 +384,8 @@ class Controller:
         return False
 
     def waiting_on_robot(self):
-        """True while giving way to the other robot or waiting for it to move away."""
-        return self.guard is not None and self.guard.role in (GIVE_WAY, WAITING)
+        """True while moving apart from the other robot or pausing after that."""
+        return self.guard is not None and self.guard.state in (APART, PAUSE)
 
     def servo_step(self, pose, goal, stop_cm, step):
         """One PBVS step toward goal: steer, send the wheel speeds, return the brick's reply."""
@@ -394,7 +398,7 @@ class Controller:
             if self.guard.wall:
                 note += "  [wall]"
             if self.guard.robot:
-                note += "  [robot: %s, gap %.1f cm]" % (self.guard.role, self.guard.gap)
+                note += "  [robot: %s, gap %.1f cm]" % (self.guard.state, self.guard.gap)
             print("d %5.1f cm  delta %+6.1f deg  ->  v %+5.1f cm/s  w %+5.2f rad/s  ->  SPEED,%d,%d%s"
                   % (d, math.degrees(delta), v, w, left, right, note))
         reply = self.server.sendSpeeds(left, right)
@@ -424,7 +428,7 @@ class Controller:
             d, delta = get_error(pose, goal)
             facing = abs(math.degrees(delta)) < BASKET_ALIGN_DEG
             at_wall = (self.guard is not None and self.guard.ahead
-                       and self.guard.role not in (GIVE_WAY, WAITING) and d > stop_cm)
+                       and self.guard.state == FREE and d > stop_cm)
             done = facing and (abs(d - stop_cm) < BASKET_TOL_CM or at_wall)
             aligned = aligned + 1 if done else 0
             if aligned >= ALIGN_STEPS:
