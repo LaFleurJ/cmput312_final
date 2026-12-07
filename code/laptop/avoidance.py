@@ -15,31 +15,30 @@ next LOOKAHEAD_S and changes the command if it would
 Moves that make things better (away from a wall, away from the other robot)
 are always allowed, so a robot that is already too close can always escape.
 
-Right of way (robot <-> robot)
-  depth = how far a robot's marker is into its OWN half (the half with its
-          basket), in cm; negative when it is on the other robot's half.
-  The deeper robot has right of way. That one rule covers:
-    - one robot on its own half, the other not -> the one on its own half goes
-    - both on their own halves                  -> the deeper one goes
-    - both on the other's half                  -> the one closer to its own half goes
-  Who goes is decided once, when the outlines first come within ROBOT_CLEAR_CM,
-  and kept until they are more than ROBOT_APART_CM apart (no flip-flopping).
-  The decision uses only the camera poses of both robots (not this laptop's
-  EKF), so both laptops get the same numbers from the same picture and agree.
-
-  Right of way: drive normally, but never closer than ROBOT_MIN_GAP_CM.
-  Give way:     back away, out of the other robot's driving line if it can
-                (so it isn't chased into a wall), until the gap is
-                ROBOT_YIELD_CM, then wait: any move
-                that doesn't bring it closer is still allowed. Free again once
-                the gap is over ROBOT_APART_CM.
-  Stand-off:    if the robot with right of way is held up by the other robot for
-                ROW_PATIENCE_STEPS and the other robot has hardly moved in that
-                time (boxed in against a wall, can't back off), it gives way
-                itself and backs off to ROBOT_APART_CM. Then it waits there (any
-                move that doesn't bring it closer is still allowed) until the other
-                robot has moved CLEARED_CM from where it was, or WAIT_STEPS loops
-                (~10 s) have passed, before going on with what it was doing.
+Robot <-> robot: no right of way. Each laptop decides for its own robot only:
+  FREE     drive normally, never closer than ROBOT_MIN_GAP_CM.
+  APART    when the outlines get closer than ROBOT_CLOSE_CM and the robots are in
+           each other's way (this robot's next move would bring it closer, or the
+           other robot is coming closer), BOTH robots move
+           apart: each takes the short move (forward or back, straight or
+           curving, turning on the spot) that best opens the gap, preferring to
+           get out of the other robot's driving line, never into a wall. A robot
+           with no such move (boxed in by walls) stays still, and the other robot
+           does the moving. Side by side, no single move opens the gap (a turn
+           swings one end of the robot toward the other), so it slides past:
+           straight forward or back, away from the other robot's centre (a
+           random direction if they are level, picked again if it isn't working).
+           Until the gap is ROBOT_APART_CM.
+  PAUSE    then it stands still for a random 0..PAUSE_MAX_STEPS loops (~0..2 s),
+           drawn on each laptop separately, so the two robots almost never set
+           off again at the same moment. Back to FREE afterwards (or APART again if
+           the other robot comes closer than ROBOT_CLOSE_CM).
+  Two robots that are close but NOT in each other's way (driving past or away
+  from each other) just carry on, never closer than ROBOT_MIN_GAP_CM.
+  A robot that is grabbing doesn't run this at all (its loop is busy), so it
+  stays still and finishes grabbing while the other robot moves away.
+  Two robots after the same ball: controller.py's claimed() sends the robot that
+  isn't about to grab it to another ball.
 
 Walls: if the robot needs to turn but a corner of its body would swing into a
 wall (e.g. side-on against a wall), it tries a gentler turn, then makes room: the short move (forward
@@ -50,6 +49,7 @@ Robot sizes are in config.py (ROBOTS[...]["body_cm"] and ["outline_cm"]),
 measured from the marker centre.
 """
 import math
+import random
 import time
 
 from config import *
@@ -65,40 +65,34 @@ WALL_MARGIN_CM = 1.5      # keep the body this far from the inside face of the w
 # ---- robot <-> robot (gaps between the outlines, cm) ----
 ROBOT_MIN_GAP_CM = 4.0    # nobody drives closer than this (each robot assumes the other stands
                           # still, so two robots closing at once can end up a bit under it)
-ROBOT_YIELD_CM = 10.0     # the robot giving way backs away until the gap is this
-ROBOT_CLEAR_CM = 20.0     # an encounter starts when the gap drops below this
-ROBOT_APART_CM = 25.0     # ... and ends when it is back over this (no flicker at the edge)
-ROW_PATIENCE_STEPS = 30   # right of way, but the other robot has been in the way this many
-                          # loops (~3 s) without getting out of it (it's boxed in):
-                          # give way instead, back off to ROBOT_APART_CM
-STUCK_MOVE_CM = 3.0       # "without getting out of it" = it moved less than this ...
-STUCK_TURN_DEG = 15.0     # ... and turned less than this in that time
-CLEARED_CM = 10.0         # after giving way in a stand-off, wait until the other robot has moved
-                          # this far from where it was ...
-WAIT_STEPS = 100          # ... or this many loops (~10 s) have passed, then carry on
-TIE_MARGIN_CM = 2.0       # depths closer than this count as a tie
-TIE_BREAK_ROBOT = 1       # robot id that goes on a tie  (TODO: confirm with the team)
+ROBOT_CLOSE_CM = 10.0     # both robots move apart when the outlines are closer than this AND
+                          # they are in each other's way (this robot's next move would bring it
+                          # closer, or the gap shrank by CLOSING_CM since the last loop) ...
+ROBOT_APART_CM = 15.0     # ... until they are at least this far apart
+CLOSING_CM = 0.3          # the gap shrinking this much in one loop = the other robot is coming closer
+PAUSE_MAX_STEPS = 20      # then each pauses a random 0..this many loops (~0..2 s) before going on
+SLIDE_TIE_CM = 2.0        # side by side: the other robot within this of level counts as level
+SLIDE_STALL_STEPS = 15    # sliding past but the gap hasn't grown for this many loops (~1.5 s):
+                          # pick the slide direction again at random
 ROBOT_OPEN_CM = 0.5       # under ROBOT_MIN_GAP_CM, a move must open the gap by this much
                           # (so camera noise can't let two robots creep closer)
 OTHER_MAX_AGE_FRAMES = 10 # keep using the other robot's last pose this many frames after it was hidden
 OTHER_SMOOTHING = 0.5     # 0..1: how much of each new camera pose of the other robot is used
                           # for the distance checks (1 = raw camera, smaller = steadier but laggier)
 
-# ---- escaping when giving way ----
+# ---- moving apart / escaping ----
 ESCAPE_V = 5.0            # cm/s
 ESCAPE_W = 0.8            # rad/s
 MAKE_ROOM_MIN_W = 0.2     # rad/s: a turn at least this fast that a wall blocks -> make room first
-SIDESTEP_WEIGHT = 1.0     # how much backing away sideways (out of the other robot's
-                          # driving line) counts compared to plain distance
+SIDESTEP_WEIGHT = 1.0     # how much moving sideways (out of the other robot's driving
+                          # line) counts compared to plain distance when moving apart
 
 # arena: inside faces of the walls (cm, laptop frame)
 X_MIN = -WALL_INSET_CM
 X_MAX = WORKSPACE_WIDTH + WALL_INSET_CM
 Y_MIN = -WALL_INSET_CM
 Y_MAX = WORKSPACE_HEIGHT + WALL_INSET_CM
-MID_Y = WORKSPACE_HEIGHT / 2.0
-
-FREE, RIGHT_OF_WAY, GIVE_WAY, WAITING = "free", "right of way", "give way", "waiting"
+FREE, APART, PAUSE = "free", "moving apart", "pausing"
 
 
 def sizes_known(robot_id, key):
@@ -199,11 +193,6 @@ def wrap_angle(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
-def depth_in_own_half(robot_id, y):
-    """cm into this robot's own half (the one with its basket); negative on the other half."""
-    return y - MID_Y if ROBOTS[robot_id]["basket"][1] > MID_Y else MID_Y - y
-
-
 # ---------------------------------------------------------------------------
 # The filter
 # ---------------------------------------------------------------------------
@@ -215,7 +204,7 @@ class Guard:
         self.easing = False     # a wall changed the move, but the robot is still getting
                                 # somewhere (slower, gentler turn, turning, making room): not stuck
         self.robot = False      # the asked-for move would have come too close to the other robot
-        self.role = FREE
+        self.state = FREE       # FREE, APART or PAUSE (see the top of the file)
         self.gap = None         # cm between the outlines, None if the other robot isn't seen
 
 
@@ -228,12 +217,12 @@ class Avoidance:
         self.body = ROBOTS[robot_id]["body_cm"]
         self.outline = ROBOTS[robot_id]["outline_cm"]
         self.other_outline = ROBOTS[self.other_id]["outline_cm"]
-        self.role = FREE
-        self.back_off_cm = ROBOT_YIELD_CM   # how far to back off when giving way
-        self.held_up = 0                    # loops with right of way but blocked by the robot
-        self.held_from = None               # where the other robot was when that started
-        self.swap_from = None               # where it was when we gave way in a stand-off
-        self.wait_steps = 0                 # loops spent waiting after that
+        self.state = FREE
+        self.pause_left = 0                 # loops of PAUSE still to go
+        self.prev_gap = None                # gap on the last loop (is the other robot coming closer?)
+        self.slide_sign = 1                 # side by side and level: 1 = slide forward, -1 = back
+        self.apart_best = None              # best gap so far while moving apart ...
+        self.apart_stall = 0                # ... and loops since it last grew
         self.last_warning = 0.0
         self.other_smooth = None            # smoothed pose of the other robot (distance checks)
         self.other_sized = sizes_known(self.other_id, "outline_cm")
@@ -246,54 +235,34 @@ class Avoidance:
             return None
         return self.vision.robot_pose(ROBOTS[self.other_id]["marker_id"])
 
-    def update_role(self, pose, other):
+    def update_state(self, g, in_way):
         """
-        Decide who goes once per encounter (see the top of the file). Uses the
-        camera for BOTH robots, so both laptops get the same numbers.
+        FREE -> APART -> PAUSE -> FREE, from the gap between the outlines (None: not
+        seen) and whether the robots are in each other's way.
         """
-        mine_pose = self.vision.robot_pose(ROBOTS[self.robot_id]["marker_id"]) or pose
-        if other is None:
-            g = None
-        else:
-            g = gap(rectangle(mine_pose, self.outline), rectangle(other, self.other_outline))
-        # after a stand-off: wait for the other robot to move away (or for the time limit)
-        if self.role == WAITING:
-            self.wait_steps += 1
-            moved = other is not None and math.hypot(other[0] - self.swap_from[0],
-                                                     other[1] - self.swap_from[1]) >= CLEARED_CM
-            if moved or self.wait_steps >= WAIT_STEPS:
-                print("avoid: robot %d %s, carrying on" % (
-                    self.other_id, "moved away" if moved else "still there after %d loops" % WAIT_STEPS))
-                self.role = FREE
-            elif g is not None and g <= ROBOT_CLEAR_CM:
-                self.role = FREE            # it came close again: a new encounter, decided below
+        if g is None:
+            self.state = FREE
+            return
+        if self.state == FREE and g < ROBOT_CLOSE_CM and in_way:
+            self.state = APART
+            self.slide_sign = random.choice((1, -1))
+            self.apart_best, self.apart_stall = g, 0
+            print("avoid: robot %d close (gap %.1f cm), moving apart" % (self.other_id, g))
+        elif self.state == APART and g >= ROBOT_APART_CM:
+            self.state = PAUSE
+            self.pause_left = random.randint(0, PAUSE_MAX_STEPS)
+            print("avoid: apart (gap %.1f cm), pausing %d loops" % (g, self.pause_left))
+        elif self.state == PAUSE:
+            if g < ROBOT_CLOSE_CM and in_way:
+                self.state = APART
+                self.slide_sign = random.choice((1, -1))
+                self.apart_best, self.apart_stall = g, 0
+                print("avoid: robot %d close again (gap %.1f cm), moving apart" % (self.other_id, g))
+            elif self.pause_left <= 0:
+                self.state = FREE
+                print("avoid: carrying on")
             else:
-                return
-        if g is None or (self.role == FREE and g > ROBOT_CLEAR_CM) or g > ROBOT_APART_CM:
-            if self.role == GIVE_WAY and self.back_off_cm == ROBOT_APART_CM and g is not None:
-                print("avoid: gave way to robot %d, waiting until it moves %.0f cm away (or %d loops)"
-                      % (self.other_id, CLEARED_CM, WAIT_STEPS))
-                self.role = WAITING
-                self.wait_steps = 0
-                self.back_off_cm = ROBOT_YIELD_CM
-                self.held_up = 0
-                return
-            if self.role != FREE:
-                print("avoid: robots apart again")
-            self.role = FREE
-            self.back_off_cm = ROBOT_YIELD_CM
-            self.held_up = 0
-            return
-        if self.role != FREE:
-            return
-        mine = depth_in_own_half(self.robot_id, mine_pose[1])
-        theirs = depth_in_own_half(self.other_id, other[1])
-        if abs(mine - theirs) <= TIE_MARGIN_CM:
-            self.role = RIGHT_OF_WAY if self.robot_id == TIE_BREAK_ROBOT else GIVE_WAY
-        else:
-            self.role = RIGHT_OF_WAY if mine > theirs else GIVE_WAY
-        print("avoid: robot %d close (gap %.1f cm), depth me %.1f vs them %.1f -> %s"
-              % (self.other_id, g, mine, theirs, self.role))
+                self.pause_left -= 1
 
     def filter(self, pose, v, w):
         """
@@ -317,8 +286,6 @@ class Avoidance:
         if other is None and self.other_sized and time.time() - self.last_warning > 2:
             self.last_warning = time.time()
             print("avoid: can't see robot %d, not avoiding it" % self.other_id)
-        self.update_role(pose, other)
-
         def wall_ok(cmd):
             worst = max(wall_penetration(rectangle(p, self.body)) for p in path(pose, *cmd)[1:])
             return worst <= max(pen_now, 0.0) + EPS
@@ -334,37 +301,31 @@ class Avoidance:
                 return g >= g_now + ROBOT_OPEN_CM
             if g >= g_now - EPS:                      # not getting closer: always fine
                 return True
-            if self.role in (GIVE_WAY, WAITING):      # waiting: don't get any closer
+            if self.state != FREE:                    # moving apart / pausing: no closer
                 return False
             return g >= ROBOT_MIN_GAP_CM
+
+        # in each other's way: this move would bring us closer, or the other robot is coming closer
+        in_way = them is not None and (
+            gap_after((v, w)) < g_now - EPS
+            or (self.prev_gap is not None and g_now < self.prev_gap - CLOSING_CM))
+        self.prev_gap = g_now
+        self.update_state(g_now, in_way)
+        guard.state, guard.gap = self.state, g_now
 
         guard.wall = not wall_ok((v, w))
         guard.ahead = not wall_ok((ESCAPE_V, 0.0))
         guard.robot = not robot_ok((v, w))
 
-        # stand-off: right of way, but the other robot can't get out of the way
-        if self.role == RIGHT_OF_WAY:
-            if not guard.robot:
-                self.held_up = 0
-            else:
-                if self.held_up == 0:
-                    self.held_from = other
-                moved = math.hypot(other[0] - self.held_from[0], other[1] - self.held_from[1])
-                turned = abs(math.degrees(wrap_angle(other[2] - self.held_from[2])))
-                if moved > STUCK_MOVE_CM or turned > STUCK_TURN_DEG:
-                    self.held_up, self.held_from = 0, other     # it is getting out of the way
-                self.held_up += 1
-            if self.held_up >= ROW_PATIENCE_STEPS:
-                print("avoid: robot %d can't get out of the way, giving way instead" % self.other_id)
-                self.role = GIVE_WAY
-                self.back_off_cm = ROBOT_APART_CM
-                self.swap_from = other
-        guard.role, guard.gap = self.role, g_now
-
-        # giving way and too close: back away from the other robot
-        if self.role == GIVE_WAY and g_now < self.back_off_cm:
+        # pausing: stand still
+        if self.state == PAUSE:
             guard.robot = True
-            ox, oy, oth = other
+            return 0.0, 0.0, guard
+
+        # too close: move apart (stay still if no move opens the gap, e.g. boxed in)
+        if self.state == APART:
+            guard.robot = True
+            ox, oy, oth = self.other_smooth
             ux, uy = math.cos(oth), math.sin(oth)
 
             def off_line(p):    # cm from the line the other robot is driving along
@@ -378,12 +339,29 @@ class Avoidance:
                 if not wall_ok(cmd):
                     continue
                 g = gap_after(cmd)
-                if g < g_now - EPS:             # never closer
+                if g < g_now + EPS:             # must open the gap
                     continue
                 score = (g - g_now) + SIDESTEP_WEIGHT * (off_line(path(pose, *cmd)[-1]) - line_now)
                 if score > best_score:
                     best, best_score = cmd, score
-            return best[0], best[1], guard
+            if best != (0.0, 0.0):
+                return best[0], best[1], guard
+
+            # nothing opens the gap (side by side): slide past, straight forward or back
+            if g_now > self.apart_best + 0.2:
+                self.apart_best, self.apart_stall = g_now, 0
+            else:
+                self.apart_stall += 1
+                if self.apart_stall >= SLIDE_STALL_STEPS:
+                    self.slide_sign = random.choice((1, -1))
+                    self.apart_stall = 0
+            x, y, th = pose
+            ahead = (ox - x) * math.cos(th) + (oy - y) * math.sin(th)   # other's centre ahead (+) / behind (-)
+            sign = self.slide_sign if abs(ahead) <= SLIDE_TIE_CM else (-1 if ahead > 0 else 1)
+            for cmd in ((sign * ESCAPE_V, 0.0), (-sign * ESCAPE_V, 0.0)):
+                if wall_ok(cmd) and gap_after(cmd) >= g_now - EPS:
+                    return cmd[0], cmd[1], guard
+            return 0.0, 0.0, guard
 
         # otherwise: the asked-for move, slower, only its turn, or a gentler turn
         # (a gentle arc swings the back corners out less, so it fits along a wall)
