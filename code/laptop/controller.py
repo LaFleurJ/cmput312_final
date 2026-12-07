@@ -446,6 +446,8 @@ class Controller:
         """Wiggle forward (1), backward (-1), or in place (0). (for the win and lose behaviours lol)"""
         try:
             for _ in range(repeats):
+                if self.quit.is_set():
+                    break
                 self.server.sendSpeeds(
                     direction * speed - 60,
                     direction * speed + 60)
