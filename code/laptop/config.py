@@ -86,7 +86,7 @@ ROBOTS = {
         "port": DEFAULT_PORT,
         "basket": (WORKSPACE_WIDTH / 2.0, -10),                    # bottom wall, middle, on the corner-marker line
         "drop_cm": 10,           # TODO
-        "stop_cm": 16,
+        "stop_cm": 17.5,
         "arm_range_cm": 11,       # Not needed
         "home": (WORKSPACE_WIDTH / 2.0, -10, math.pi / 2),  # bottom wall, middle, facing up
         "body_cm":    {"front": 7.5, "back": 11.5, "left": 7.5, "right": 7.5},  # TODO: measure
