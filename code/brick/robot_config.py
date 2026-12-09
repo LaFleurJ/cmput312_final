@@ -36,7 +36,7 @@ ROBOTS = {
     2: {
         "name": "claw",
         "marker_id": 1,
-        "laptop_ip": "169.254.94.49", # IP of the laptop this brick is plugged into
+        "laptop_ip": "192.168.0.2", # IP of the laptop this brick is plugged into
         "laptop_port": 9999,
         "left_port": "outA",
         "right_port": "outB",

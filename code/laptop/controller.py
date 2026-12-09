@@ -20,6 +20,7 @@ from vision import Vision
 from server import Server
 from localization import PoseEKF, wrap
 from avoidance import Avoidance, check_config, FREE, APART, PAUSE, X_MIN, X_MAX, Y_MIN, Y_MAX
+from trajectory import TrajectoryLog
 
 # ---- steering, to tune ----
 K1 = 2.0                # turn gain (1/s)
@@ -143,6 +144,8 @@ class Controller:
         self.guard = None                   # what the collision filter did on the last step
         self.skipped = []                   # [(x, y, until_time)]: balls the walls keep us from
         self.ball_at_wall = False           # the ball being collected is against a wall / in a corner
+        self.log = TrajectoryLog()          # EKF + camera poses, for the evaluation plots
+        self.phase = "to ball"              # what the robot is doing, written with every pose
     # ---------------- where am I ----------------
     def camera_pose(self):
         """Camera pose with the marker's mounting angle corrected, or None."""
@@ -165,12 +168,14 @@ class Controller:
         self.ekf.predict(reply["encL"], reply["encR"])
         frame = self.vision.frame_count
         pose = self.camera_pose()
-        if pose is not None and frame != self.last_frame:
+        new_picture = pose is not None and frame != self.last_frame
+        if new_picture:
             self.ekf.update(pose)
             self.blind = 0
         else:
             self.blind += 1
         self.last_frame = frame
+        self.log.record(self.phase, self.ekf.pose(), pose if new_picture else None)
         return self.ekf.pose()
 
     # ---------------- start ----------------
@@ -488,7 +493,10 @@ class Controller:
             return False
         into_basket = BACK_OFF_CM /2 #if self.robot_id == 2 else BACK_OFF_CM
         self.server.sendMove(0, into_basket)
-        self.server.sendRelease()
+        reply = self.server.sendRelease()
+        self.localize(reply)                # also brings the MOVE above into the EKF
+        self.log.record("drop", self.ekf.pose())
+        self.phase = "back off"
         if not self.game_running():
             return False
         self.vision.target = None
@@ -545,7 +553,9 @@ class Controller:
             # wait for timer on lab cmput start
             if not self.wait_for_start():
                 return
+            self.log.start(self.ekf.pose())
             while self.game_running():
+                self.phase = "to ball"
                 #check for balls
                 if not self.vision.balls():
                     if not self.search_for_balls():#go to home to maybe uncover ballsbefore just ending
@@ -558,8 +568,11 @@ class Controller:
                         break
 
                     if self.capture() and self.game_running():#close arm ,timer check
+                        self.log.record("grab", self.ekf.pose())
+                        self.phase = "to basket"
                         if not self.deliver():
                             break
+                        self.log.next_loop()
                 else:
                     self.idle_step()
             print("game finished")
@@ -573,6 +586,9 @@ class Controller:
                 self.server.sendStop()
             except (RuntimeError, OSError):
                 pass
+            path = self.log.save(self.robot_id)
+            if path:
+                print("trajectory saved to %s" % path)
 
     # ---------------- game ----------------
     def get_timer(self):
@@ -587,7 +603,7 @@ class Controller:
         self.server.sendSound("READY")
         response = requests.post(RESET_URL, timeout=3)
         response.raise_for_status()
-        if self.robot_id == 1: # one computer start the timer
+        if self.robot_id == 2: # one computer start the timer
             input("Press ENTER when both robots are ready: ")
             if self.quit.is_set():
                 return False
@@ -655,6 +671,7 @@ class Controller:
 
         # return home to uncover hidden balls
         print("No balls visible, returning home")
+        self.phase = "search"
         home = self.cfg["home"][: 2] 
   
         if not self.drive_to_point(home, 5, "home"):

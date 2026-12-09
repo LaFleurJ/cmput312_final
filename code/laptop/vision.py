@@ -118,6 +118,13 @@ class Vision:
                 print("Vision: could not open camera %r, retrying..." % (source,))
                 time.sleep(1)
                 continue
+            if isinstance(source, int):
+                # a camera on this laptop: ask for 4:3 (16:9 crops the sensor). A stream
+                # from camera_server.py already has its size, set there.
+                vc.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+                vc.set(cv2.CAP_PROP_FRAME_HEIGHT, 1440)
+                print("Vision: camera %dx%d" % (vc.get(cv2.CAP_PROP_FRAME_WIDTH),
+                                                vc.get(cv2.CAP_PROP_FRAME_HEIGHT)))
             while True:
                 ok, frame = vc.read()
                 if not ok or frame is None:
