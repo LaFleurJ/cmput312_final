@@ -16,7 +16,7 @@ Two LEGO EV3 robots compete to collect golf balls scattered around a 1 x 1 m wal
 
 | Robot 1: box | Robot 2: claw |
 |---|---|
-| ![Robot 1](media/robot1.gif) | ![Robot 2](media/robot2.gif) |
+| <img src="media/robot1.gif" alt="Robot 1" width="250"> | <img src="media/robot2.gif" alt="Robot 2" width="250"> |
 
 ### Workspace
 
