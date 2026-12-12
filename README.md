@@ -3,14 +3,11 @@
 CMPUT 312 final project, inspired by the board game Hungry Hungry Hippos.
 
 **Presentation:** [slides](https://docs.google.com/presentation/d/1X9IDa9VodzDzz0PBZGUR_EODNnZBZ3Wz0-Av3GLYgJQ/edit?usp=sharing)
-
-![Full demo run](media/demo.gif)
-
 **Report:** _link coming soon_
 
 ## Introduction
 
-Two LEGO EV3 robots compete to collect golf balls scattered around a 1 x 1 m walled field. Each robot plays independently, with its own laptop and its own controller. Using an overhead camera, each robot finds the nearest ball, drives to it, grabs it and carries it back to its own basket, while staying out of the other robot's way. After 3 minutes, the robot with more balls in its basket wins.
+Two LEGO EV3 robots compete to collect golf balls scattered around a 1 x 1 m walled field. Each robot plays independently, with its own laptop and its own controller. Using an overhead camera, each robot finds the nearest ball, drives to it, grabs it and carries it back to its own basket, while staying out of the other robot's way. After 4 minutes (in the demo), the robot with more balls in its basket wins.
 
 - **Robot 1 (box):** lowers a box over the ball and delivers to the basket behind the top wall.
 - **Robot 2 (claw):** closes a claw around the ball and delivers to the basket behind the bottom wall.
@@ -18,6 +15,8 @@ Two LEGO EV3 robots compete to collect golf balls scattered around a 1 x 1 m wal
 | Robot 1: box | Robot 2: claw |
 |---|---|
 | ![Robot 1](media/robot1.gif) | ![Robot 2](media/robot2.gif) |
+
+![Full demo run](media/demo.gif)
 
 ### Workspace
 
