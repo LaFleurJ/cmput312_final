@@ -53,22 +53,21 @@ BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so arriving can be looser th
 BASKET_ALIGN_DEG = 10
 BACK_OFF_CM = 20        # back away after letting go, so the ball stays in the basket
 
-# ---- collision avoidance (avoidance.py does the checking) ----
+# ---- collision avoidance ----
 WALL_GIVE_UP_STEPS = 20 # a wall stops us this many loops in a row on the way to a ball: skip that ball
-SKIP_BALL_S = 10        # ... for this long
+SKIP_BALL_S = 10        # for this long
 BACK_OFF_STUCK_STEPS = 10  # backing off stops early if blocked this many loops in a row
 
 # ---- lining up for balls against a wall or in a corner ----
 NEAR_WALL_CM = 8        # ball centre this close to a wall's inside face = "against the wall"
-CORNER_CM = 10           # ball centre this close to TWO walls = a corner ball (diagonal approach)
+CORNER_CM = 10           # ball centre this close to TWO walls = a corner ball 
 LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight out from the wall
 LINEUP_TOL_CM = 3       # close enough to the line-up point
-LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it (within
-                        # this many degrees): skip lining up
+LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it: skip lining up
 LINEUP_TIMEOUT_S = 30   # give up lining up after this many seconds (stuck, or the other robot
-                        # in the way): the ball is then skipped for SKIP_BALL_S, try another
+                        # in the way)
 BACK_OUT_CM = 15        # after grabbing a ball against a wall or in a corner, reverse this far
-                        # straight back out before heading for the basket (room to turn)
+                        # straight back out before heading for the basket 
 
 # ---- test moves at the start ----
 SETTLE_S = 0.5
@@ -310,11 +309,9 @@ class Controller:
 
     def line_up(self, ball, reach=None, name="ball"):
         """
-        For a ball against a wall (or in a corner), or the basket opening: drive to
-        a point straight out from the wall (on the corner's diagonal), then turn to
-        face the target, so the robot drives in square and the box/claw ends up over
-        the wall (or in the opening). reach = how far out the point is (default
-        stop_cm + LINEUP_EXTRA_CM).
+        For a ball against a wall, in a corner, or when robot is in front of the basket opening to drop ball off: 
+        drive to a point straight out from the wall, corner's diagonal, or opening, then turn to
+        face the target.
         True when lined up, or when there is nothing to do (target not near a wall,
         or the robot is already coming in nearly square). False if it couldn't.
         """

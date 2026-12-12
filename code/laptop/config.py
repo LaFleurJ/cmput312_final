@@ -2,9 +2,6 @@
 Laptop settings
 RUN ON LAPTOP (imported by server.py, vision.py, localization.py, controller.py)
 
-Everything the laptop programs need to agree on, in one place. The same file is
-used on every laptop. Values marked MATCH must agree with brick/robot_config.py.
-
 Laptop coordinate frame (cm): (0, 0) = bottom-left corner marker, x to the right,
 y UP, theta counter-clockwise from +x.
 """
@@ -49,24 +46,15 @@ RAISED_MARKERS = {
     9: (-10, 0),                                # bottom-left
 }
 
-# Walls (collision avoidance): distance from the corner-marker centre line OUT to
-# the inside face of the walls. 0 = the wall's inside face is on the marker centres.
-WALL_INSET_CM = 0.0         # TODO: measure (thought to be on the marker centres)
+WALL_INSET_CM = 0.0 # distance from the corner-marker centre OUT to 
+                    # the inside face of the walls. 0 = the wall's inside face is on the marker centres.
 
 # ---------------------------------------------------------------------------
 # Robots
 # ---------------------------------------------------------------------------
-# Baskets are 30 cm long along their wall and 20 cm deep: robot 1's on the TOP
-# wall, robot 2's on the BOTTOM wall. "basket" is the middle of the basket (cm);
-# move it if the basket isn't centred on the wall.
-#
-# Collision avoidance sizes, all in cm, measured FROM THE MARKER CENTRE along the
-# direction the robot drives (front/back) and across it (left/right):
-#   "body_cm":    chassis + wheels only. Must stay inside the walls.
-#   "outline_cm": everything, including the box / the claw when open.
-#                 Used to keep the two robots apart (the box and claw may hang
-#                 over the 2 cm walls, so they don't count for the walls).
-# None = not measured yet; controller.py refuses to start until these are filled in.
+# body_cm / outline_cm: measured FROM THE MARKER CENTRE along the
+# direction the robot drives (front/back) and across it (left/right)
+
 ROBOTS = {
     1: {
         "name": "box",
@@ -77,8 +65,8 @@ ROBOTS = {
         "stop_cm": 10.5,            # marker centre to ball centre when the arm can grab
         "arm_range_cm": 6,       # sonar distance that closes the arm
         "home": (WORKSPACE_WIDTH / 2.0, WORKSPACE_HEIGHT + 10, -math.pi / 2),  # top wall, middle, facing down
-        "body_cm":    {"front": 8, "back": 10.5, "left": 7.5, "right": 7.5},  # TODO: measure
-        "outline_cm": {"front": 12.5, "back": 10.5, "left": 7.5, "right": 7.5},  # TODO: measure
+        "body_cm":    {"front": 8, "back": 10.5, "left": 7.5, "right": 7.5},  # chassis + wheels only
+        "outline_cm": {"front": 12.5, "back": 10.5, "left": 7.5, "right": 7.5}, # everything, including the box / the claw when open
     },
     2: {
         "name": "claw",
@@ -89,8 +77,8 @@ ROBOTS = {
         "stop_cm": 17.5,
         "arm_range_cm": 11,       # Not needed
         "home": (WORKSPACE_WIDTH / 2.0, -10, math.pi / 2),  # bottom wall, middle, facing up
-        "body_cm":    {"front": 7.5, "back": 11.5, "left": 7.5, "right": 7.5},  # TODO: measure
-        "outline_cm": {"front": 23, "back": 11.5, "left": 7.5, "right": 7.5},  # TODO: measure
+        "body_cm":    {"front": 7.5, "back": 11.5, "left": 7.5, "right": 7.5}, # chassis + wheels only
+        "outline_cm": {"front": 23, "back": 11.5, "left": 7.5, "right": 7.5},  # everything, including the box / the claw when open
     },
 }
 

@@ -2,51 +2,6 @@
 """
 Collision avoidance: robot <-> wall and robot <-> robot
 RUN ON LAPTOP (imported by controller.py)
-
-A safety filter that sits between steer() and wheel_speeds(). The controller
-asks for (v, w); filter() predicts where that command puts the robot over the
-next LOOKAHEAD_S and changes the command if it would
-
-  - push the robot's BODY (chassis + wheels) past a wall. The box and the claw
-    may hang over the 2 cm walls, so only the body counts for walls. The walls
-    count as solid across the basket openings too: the body stays in the arena.
-  - bring the two robots' OUTLINES (body + box / open claw) too close together.
-
-Moves that make things better (away from a wall, away from the other robot)
-are always allowed, so a robot that is already too close can always escape.
-
-Robot <-> robot: no right of way. Each laptop decides for its own robot only:
-  FREE     drive normally, never closer than ROBOT_MIN_GAP_CM.
-  APART    when the outlines get closer than ROBOT_CLOSE_CM and the robots are in
-           each other's way (this robot's next move would bring it closer, or the
-           other robot is coming closer), BOTH robots move
-           apart: each takes the short move (forward or back, straight or
-           curving, turning on the spot) that best opens the gap, preferring to
-           get out of the other robot's driving line, never into a wall. A robot
-           with no such move (boxed in by walls) stays still, and the other robot
-           does the moving. Side by side, no single move opens the gap (a turn
-           swings one end of the robot toward the other), so it slides past:
-           straight forward or back, away from the other robot's centre (a
-           random direction if they are level, picked again if it isn't working).
-           Until the gap is ROBOT_APART_CM.
-  PAUSE    then it stands still for a random 0..PAUSE_MAX_STEPS loops (~0..2 s),
-           drawn on each laptop separately, so the two robots almost never set
-           off again at the same moment. Back to FREE afterwards (or APART again if
-           the other robot comes closer than ROBOT_CLOSE_CM).
-  Two robots that are close but NOT in each other's way (driving past or away
-  from each other) just carry on, never closer than ROBOT_MIN_GAP_CM.
-  A robot that is grabbing doesn't run this at all (its loop is busy), so it
-  stays still and finishes grabbing while the other robot moves away.
-  Two robots after the same ball: controller.py's claimed() sends the robot that
-  isn't about to grab it to another ball.
-
-Walls: if the robot needs to turn but a corner of its body would swing into a
-wall (e.g. side-on against a wall), it tries a gentler turn, then makes room: the short move (forward
-or back, straight or curving) that most increases the gap between body and
-walls. If nothing makes room and it can't drive or turn, it reverses a little.
-
-Robot sizes are in config.py (ROBOTS[...]["body_cm"] and ["outline_cm"]),
-measured from the marker centre.
 """
 import math
 import random
@@ -55,37 +10,31 @@ import time
 from config import *
 
 # ---- prediction ----
-LOOKAHEAD_S = 0.4         # how far ahead each command is checked (a few control loops)
-SUBSTEPS = 4              # points checked along that path (catches corners swinging round)
-EPS = 0.05                # cm: "no worse than now" tolerance (camera noise)
+LOOKAHEAD_S = 0.4         # how far ahead each command is checked 
+SUBSTEPS = 4              # points checked along that path
+EPS = 0.05                
 
 # ---- walls ----
-WALL_MARGIN_CM = 0.5      # keep the body this far from the inside face of the walls (> camera noise)
+WALL_MARGIN_CM = 0.5      # keep the body this far from the inside face of the walls
 
 # ---- robot <-> robot (gaps between the outlines, cm) ----
-ROBOT_MIN_GAP_CM = 4.0    # nobody drives closer than this (each robot assumes the other stands
-                          # still, so two robots closing at once can end up a bit under it)
-ROBOT_CLOSE_CM = 10.0     # both robots move apart when the outlines are closer than this AND
-                          # they are in each other's way (this robot's next move would bring it
-                          # closer, or the gap shrank by CLOSING_CM since the last loop) ...
-ROBOT_APART_CM = 15.0     # ... until they are at least this far apart
+ROBOT_MIN_GAP_CM = 4.0    # nobody drives closer than this
+ROBOT_CLOSE_CM = 10.0     # both robots move apart when the outlines are closer than this 
+ROBOT_APART_CM = 15.0     # until they are at least this far apart
 CLOSING_CM = 0.3          # the gap shrinking this much in one loop = the other robot is coming closer
-PAUSE_MAX_STEPS = 20      # then each pauses a random 0..this many loops (~0..2 s) before going on
-SLIDE_TIE_CM = 2.0        # side by side: the other robot within this of level counts as level
-SLIDE_STALL_STEPS = 15    # sliding past but the gap hasn't grown for this many loops (~1.5 s):
+PAUSE_MAX_STEPS = 20      
+SLIDE_TIE_CM = 2.0        # side by side
+SLIDE_STALL_STEPS = 15    # sliding past but the gap hasn't grown
                           # pick the slide direction again at random
-ROBOT_OPEN_CM = 0.5       # under ROBOT_MIN_GAP_CM, a move must open the gap by this much
-                          # (so camera noise can't let two robots creep closer)
+ROBOT_OPEN_CM = 0.5       # a move must open the gap by this much
 OTHER_MAX_AGE_FRAMES = 10 # keep using the other robot's last pose this many frames after it was hidden
-OTHER_SMOOTHING = 0.5     # 0..1: how much of each new camera pose of the other robot is used
-                          # for the distance checks (1 = raw camera, smaller = steadier but laggier)
+OTHER_SMOOTHING = 0.5     
 
 # ---- moving apart / escaping ----
 ESCAPE_V = 5.0            # cm/s
 ESCAPE_W = 0.8            # rad/s
 MAKE_ROOM_MIN_W = 0.2     # rad/s: a turn at least this fast that a wall blocks -> make room first
-SIDESTEP_WEIGHT = 1.0     # how much moving sideways (out of the other robot's driving
-                          # line) counts compared to plain distance when moving apart
+SIDESTEP_WEIGHT = 1.0     # how much moving out of the other robot's path counts compared to distance when moving apart
 
 # arena: inside faces of the walls (cm, laptop frame)
 X_MIN = -WALL_INSET_CM
@@ -101,9 +50,7 @@ def sizes_known(robot_id, key):
 
 def check_config(robot_id=None):
     """
-    Raise if a measurement in config.py is still empty (None): this robot's sizes
-    (every robot's if robot_id is None). The other robot's sizes are optional:
-    without them there is no robot-to-robot avoidance (fine with one robot).
+    Raise if a measurement in config.py is still empty (None)
     """
     missing = []
     if WALL_INSET_CM is None:
@@ -204,7 +151,7 @@ class Guard:
         self.easing = False     # a wall changed the move, but the robot is still getting
                                 # somewhere (slower, gentler turn, turning, making room): not stuck
         self.robot = False      # the asked-for move would have come too close to the other robot
-        self.state = FREE       # FREE, APART or PAUSE (see the top of the file)
+        self.state = FREE       # FREE, APART or PAUSE
         self.gap = None         # cm between the outlines, None if the other robot isn't seen
 
 
@@ -219,10 +166,10 @@ class Avoidance:
         self.other_outline = ROBOTS[self.other_id]["outline_cm"]
         self.state = FREE
         self.pause_left = 0                 # loops of PAUSE still to go
-        self.prev_gap = None                # gap on the last loop (is the other robot coming closer?)
+        self.prev_gap = None                # gap on the last loop 
         self.slide_sign = 1                 # side by side and level: 1 = slide forward, -1 = back
-        self.apart_best = None              # best gap so far while moving apart ...
-        self.apart_stall = 0                # ... and loops since it last grew
+        self.apart_best = None              # best gap so far while moving apart
+        self.apart_stall = 0                # and loops since it last grew
         self.last_warning = 0.0
         self.other_smooth = None            # smoothed pose of the other robot (distance checks)
         self.other_sized = sizes_known(self.other_id, "outline_cm")
@@ -305,7 +252,7 @@ class Avoidance:
                 return False
             return g >= ROBOT_MIN_GAP_CM
 
-        # in each other's way: this move would bring us closer, or the other robot is coming closer
+        # in each other's way: this move would bring the robots closer, or the other robot is coming closer
         in_way = them is not None and (
             gap_after((v, w)) < g_now - EPS
             or (self.prev_gap is not None and g_now < self.prev_gap - CLOSING_CM))
@@ -322,7 +269,7 @@ class Avoidance:
             guard.robot = True
             return 0.0, 0.0, guard
 
-        # too close: move apart (stay still if no move opens the gap, e.g. boxed in)
+        # too close: move apart, stay still if no move opens the gap
         if self.state == APART:
             guard.robot = True
             ox, oy, oth = self.other_smooth
@@ -364,7 +311,6 @@ class Avoidance:
             return 0.0, 0.0, guard
 
         # otherwise: the asked-for move, slower, only its turn, or a gentler turn
-        # (a gentle arc swings the back corners out less, so it fits along a wall)
         tries = ((v, w), (v / 2, w), (v / 4, w), (0.0, w), (v, w / 2), (v, w / 4), (v, w / 8))
         for i, cmd in enumerate(tries):
             if wall_ok(cmd) and robot_ok(cmd):
@@ -374,10 +320,9 @@ class Avoidance:
 
         # the turn is what a wall blocks: make room to turn first
         if guard.wall and abs(w) >= MAKE_ROOM_MIN_W:
-            def room(cmd):      # gap between body and walls along the move (bigger = better)
+            def room(cmd):      # gap between body and walls along the move
                 return -max(wall_penetration(rectangle(p, self.body)) for p in path(pose, *cmd)[1:])
             # straight forward or back first; a curve only if it turns the way we want to turn
-            # (a curve the other way would undo the turn and the robot would rock back and forth)
             turn = ESCAPE_W if w > 0 else -ESCAPE_W
             for group in (((-ESCAPE_V, 0.0), (ESCAPE_V, 0.0)), ((-ESCAPE_V, turn), (ESCAPE_V, turn))):
                 best, best_room = None, -pen_now + EPS
@@ -394,7 +339,7 @@ class Avoidance:
         for cmd in ((v, 0.0), (v / 2, 0.0), (v / 4, 0.0)):
             if wall_ok(cmd) and robot_ok(cmd):
                 return cmd[0], cmd[1], guard
-        # trapped by a wall (can't drive or turn): reverse a little to make room
+        # trapped by a wall: reverse a little to make room
         if guard.wall and v >= 0:
             for cmd in ((-ESCAPE_V, w), (-ESCAPE_V, 0.0)):
                 if wall_ok(cmd) and robot_ok(cmd):
