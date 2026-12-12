@@ -1,4 +1,4 @@
-#!/usr/bin/python3       
+#!/usr/bin/python3
 import math
 import sys
 import time
@@ -53,8 +53,8 @@ class Vehicle(object):
         Rotate in place by angle_deg.
         Each wheel travels an arc of radius WHEEL_BASE/2:
             arc = (WHEEL_BASE / 2) * angle_in_radians
-        Left wheel backward, right wheel forward, so a POSITIVE angle should
-        turn the robot LEFT (counter-clockwise from above).
+        Left wheel backward, right wheel forward, so a positive angle should
+        turn the robot left (counter-clockwise from above).
         """
         wheel = dist_to_wheel_deg((WHEEL_BASE / 2.0) * math.radians(angle_deg))
         self.mL.run_to_rel_pos(position_sp=round(-wheel), speed_sp=round(speed))
@@ -73,21 +73,21 @@ class Vehicle(object):
         self.mL.run_forever(speed_sp=round(left_speed))
         self.mR.run_forever(speed_sp=round(right_speed))
 
-    ##### Arm (from main: vehicle_class-1.py / vehicle_class-2.py) #####
+    ##### Arm #####
     def free_arm(self):
-        """Let the arm go slack so it can be moved by hand (main: release_arm)."""
+        """Let the arm go slack so it can be moved by hand."""
         self.mA.stop_action = 'coast'
         self.mA.stop()
         self.mA.stop_action = 'hold'
 
     def zero_arm(self):
-        """Call with the arm in its release position: that becomes 0 (main: initialize_arm)."""
+        """Call with the arm in its release position: that becomes 0."""
         self.mA.position = 0
 
     def move_arm(self, angle, speed):
         """
         Move the arm to an absolute angle, measured from the release position.
-        Waits about as long as the move should take, so a stalled claw can't hang us.
+        Times out a little after the move should be done, in case the claw stalls on the ball.
         """
         travel_s = abs(angle - self.mA.position) / float(speed)
         self.mA.run_to_abs_pos(position_sp=round(angle), speed_sp=round(speed))
@@ -104,8 +104,8 @@ class Vehicle(object):
 
     def grab_when_in_range(self, timeout_s=10):
         """
-        Menu test (main's lab test without driving): hold a ball in front of the
-        sonar; the arm closes once it is within arm_range_cm. True if it closed.
+        For testing: hold a ball in front of the sonar and the arm closes once
+        it is within arm_range_cm. True if it closed.
         """
         end = time.time() + timeout_s
         while time.time() < end:

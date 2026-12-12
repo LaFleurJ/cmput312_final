@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Drive one robot to the nearest ball (PBVS), close the arm when the sonar sees it,
-then carry it to the robot's basket and let it go.
-RUN ON LAPTOP:   python3 controller.py <robot_id>
-then ON BRICK:   python3 client.py <robot_id>
+Plays the game for one robot: drive to the nearest ball (PBVS), grab it, carry
+it to the basket, and repeat until the game timer runs out.
+Run on the laptop: python3 controller.py <robot_id>
+then on the brick: python3 client.py <robot_id>
 
 Used Resources/Collaborators:
 - our PBVS slide: d, delta, w = k1*delta, v = k2*d*cos(delta), wheel speeds
@@ -29,7 +29,7 @@ V_MAX = 9.6             # cm/s
 V_BACK = 5.0            # cm/s, when backing off from a ball that is too close
 W_MAX = 0.8             # rad/s
 
-# ---- when are we done? ----
+# ---- arriving at a ball ----
 STOP_TOL_CM = 0.5       # distance must be within this of stop_cm
 ALIGN_DEG = 4           # and the arm must point at the ball within this
 ALIGN_STEPS = 3         # for this many loops in a row
@@ -43,13 +43,11 @@ TRACK_RADIUS_CM = 10    # a ball this close to the target is the same ball
 # ---- capture: the sonar decides when to close the arm ----
 GRAB_ALIGN_DEG = 10     # only close if the camera agrees the ball is straight ahead
 NEAR_CM = 10            # and the ball is at most this much farther than stop_cm (not a wall)
-LOST_STEPS = 10         # a ball the camera hasn't seen for this many loops (~1 s) while it is
-                        # still far away is gone (rolled off, hidden, in the other robot's arm)
-CLAIM_DEG = 30          # a ball within this angle of the other robot's heading, and inside its
-                        # grab zone (its stop_cm + NEAR_CM), is the other robot's: don't chase it
+LOST_STEPS = 10         # ball not seen this many loops in a row while still far away = gone
+CLAIM_DEG = 30          # ball this close to the other robot's heading and in its grab zone = theirs
 
 # ---- delivery to the basket ----
-BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so arriving can be looser than at a ball
+BASKET_TOL_CM = 2.0     # the basket is 30 x 20 cm, so this can be loose
 BASKET_ALIGN_DEG = 10
 BACK_OFF_CM = 20        # back away after letting go, so the ball stays in the basket
 
@@ -64,10 +62,8 @@ CORNER_CM = 10           # ball centre this close to TWO walls = a corner ball
 LINEUP_EXTRA_CM = 15    # line-up point: stop_cm + this from the ball, straight out from the wall
 LINEUP_TOL_CM = 3       # close enough to the line-up point
 LINEUP_SKIP_DEG = 15    # already on the square approach line and facing along it: skip lining up
-LINEUP_TIMEOUT_S = 30   # give up lining up after this many seconds (stuck, or the other robot
-                        # in the way)
-BACK_OUT_CM = 15        # after grabbing a ball against a wall or in a corner, reverse this far
-                        # straight back out before heading for the basket 
+LINEUP_TIMEOUT_S = 30   # give up lining up after this many seconds
+BACK_OUT_CM = 15        # reverse this far after grabbing a ball at a wall or in a corner 
 
 # ---- test moves at the start ----
 SETTLE_S = 0.5
@@ -102,11 +98,9 @@ def steer(d, delta, stop_cm):
 
 def approach_direction(ball):
     """
-    Which way to drive into a ball near a wall, as a unit vector pointing into
-    the wall: None if the ball isn't near a wall (approach it normally).
-      - within CORNER_CM of two walls: a corner ball, along the corner's diagonal
-      - otherwise within NEAR_WALL_CM of a wall: square to that wall (the nearer
-        one if it is near two walls)
+    Direction to approach a ball near a wall, as a unit vector pointing into the wall.
+    Corner ball: along the diagonal. Wall ball: square to the nearest wall.
+    None if the ball isn't near a wall.
     """
     x, y = ball
     dx = (x - X_MIN, -1) if x - X_MIN <= X_MAX - x else (X_MAX - x, 1)   # (distance, side)
@@ -138,13 +132,14 @@ class Controller:
         self.last_frame = -1
         self.blind = 0                      # loops since the marker was last seen
         self.quit = threading.Event()       # set by main() when q is pressed
-        self.robot_id = robot_id # for which one to start the timer 
+        self.robot_id = robot_id
         self.avoid = Avoidance(robot_id, vision)
         self.guard = None                   # what the collision filter did on the last step
-        self.skipped = []                   # [(x, y, until_time)]: balls the walls keep us from
+        self.skipped = []                   # balls to ignore for now: [(x, y, until_time)]
         self.ball_at_wall = False           # the ball being collected is against a wall / in a corner
-        self.log = TrajectoryLog()          # EKF + camera poses, for the evaluation plots
-        self.phase = "to ball"              # what the robot is doing, written with every pose
+        self.log = TrajectoryLog()          # EKF + camera poses, for the plots
+        self.phase = "to ball"              # logged with every pose
+
     # ---------------- where am I ----------------
     def camera_pose(self):
         """Camera pose with the marker's mounting angle corrected, or None."""
@@ -154,7 +149,7 @@ class Controller:
         return pose[0], pose[1], wrap(pose[2] + self.heading_offset)
 
     def settled_pose(self):
-        """Camera pose after the robot has stopped (Lab 3: SETTLE_TIME + NEW_FRAMES)."""
+        """Camera pose after the robot has stopped."""
         time.sleep(SETTLE_S)
         self.vision.wait_for_new_frames(NEW_FRAMES)
         pose = self.camera_pose()
@@ -197,15 +192,13 @@ class Controller:
 
     def claimed(self, ball):
         """
-        True if the other robot has this ball (in its box / claw) or is about to grab it:
-        the other robot is facing it (within CLAIM_DEG) and it is inside that robot's
-        grab zone (its stop_cm + NEAR_CM). False if the other robot isn't seen.
+        True if the other robot is facing this ball and close enough to grab it.
         """
         other = self.avoid.other_id
         pose = self.vision.robot_pose(ROBOTS[other]["marker_id"])
         if pose is None:
             return False
-        d, delta = get_error(pose, ball)        # from the OTHER robot's point of view
+        d, delta = get_error(pose, ball)        # as seen from the other robot
         return d < ROBOTS[other]["stop_cm"] + NEAR_CM and abs(math.degrees(delta)) < CLAIM_DEG
 
     def track_ball(self, target):
@@ -217,8 +210,8 @@ class Controller:
 
     def drive_to_ball(self):
         """
-        PBVS loop. The camera drives the robot to the ball; the sonar says when it
-        is in the arm. True (wheels stopped) when the sonar sees the ball in range.
+        PBVS loop to the nearest ball. True when the ball is in the arm
+        (sonar and camera for the box robot, camera only for the claw).
         """
         target = self.pick_ball()
         if target is None:
@@ -254,9 +247,8 @@ class Controller:
 
             d, delta = get_error(pose, target)
 
-            # haven't seen this ball for LOST_STEPS loops in a row: stop chasing it, and
-            # run() calls drive_to_ball() again, which picks the next nearest visible ball.
-            # Close to the ball our own box / claw covers it, so those loops don't count.
+            # lost sight of the ball while still far away: pick another one
+            # (up close our own arm hides it, so that doesn't count)
             close = d < stop_cm + NEAR_CM
             lost = 0 if (seen or close) else lost + 1
             if lost >= LOST_STEPS:
@@ -265,14 +257,14 @@ class Controller:
                       % (target[0], target[1]))
                 return False
 
-            # the other robot has this ball now (or is about to grab it): pick another one
+            # the other robot is about to take this ball
             if seen and not close and self.claimed(target):
                 self.server.sendStop()
                 print("robot %d has the ball at (%.0f, %.0f), picking the next one"
                       % (self.avoid.other_id, target[0], target[1]))
                 return False
 
-            # # sonar: something is in the arm, and the camera agrees it is this ball
+            # box robot: the sonar sees something in the arm and the camera agrees it's the ball
             if self.robot_id == 1 and (reply["sonar"] <= arm_range and d < stop_cm + NEAR_CM
                     and abs(math.degrees(delta)) < GRAB_ALIGN_DEG):
                 self.server.sendStop()
@@ -287,7 +279,7 @@ class Controller:
                 print("camera: at the ball, d = %.1f cm, delta = %.1f deg" % (d, math.degrees(delta)))
                 return True
 
-            # the body would have to go into a wall to reach this ball: try another one
+            # can't reach this ball without hitting the wall: try another one
             blocked = (self.guard is not None and self.guard.wall and not self.guard.easing
                        and self.guard.state == FREE)
             wall_blocked = wall_blocked + 1 if blocked else 0
@@ -297,7 +289,7 @@ class Controller:
                 print("wall in the way of the ball at (%.0f, %.0f), skipping it for %d s"
                       % (target[0], target[1], SKIP_BALL_S))
                 if self.ball_at_wall:
-                    # still facing into the wall / corner: reverse straight out, for room to turn
+                    # reverse out so there is room to turn
                     print("backing out from the wall")
                     self.back_off(BACK_OUT_CM)
                     self.ball_at_wall = False
@@ -309,11 +301,9 @@ class Controller:
 
     def line_up(self, ball, reach=None, name="ball"):
         """
-        For a ball against a wall, in a corner, or when robot is in front of the basket opening to drop ball off: 
-        drive to a point straight out from the wall, corner's diagonal, or opening, then turn to
-        face the target.
-        True when lined up, or when there is nothing to do (target not near a wall,
-        or the robot is already coming in nearly square). False if it couldn't.
+        For a ball at a wall or in a corner, and for the basket: drive to a point
+        straight out from the wall (or along the corner diagonal), then turn to face
+        the target. True when lined up or not needed, False if it couldn't.
         """
         u = approach_direction(ball)
         if u is None:
@@ -321,7 +311,7 @@ class Controller:
         pose = self.ekf.pose()
         to_ball = math.atan2(ball[1] - pose[1], ball[0] - pose[0])
         square = math.atan2(u[1], u[0])
-        # already coming in square: on the line straight out from the wall AND facing that way
+        # skip it if we're already on the approach line and facing along it
         if (abs(math.degrees(wrap(to_ball - square))) < LINEUP_SKIP_DEG
                 and abs(math.degrees(wrap(pose[2] - square))) < LINEUP_SKIP_DEG):
             return True
@@ -408,8 +398,8 @@ class Controller:
 
     def drive_to_point(self, goal, stop_cm, name):
         """
-        PBVS to a fixed point (no ball tracking, no sonar). True when stop_cm away and
-        facing it, or facing it with a wall stopping the body (as close as the walls allow).
+        PBVS to a fixed point. True when stop_cm away and facing it, or facing it
+        with a wall in the way.
         """
         self.vision.target, self.vision.target_name = goal, name
         aligned = 0
@@ -474,11 +464,11 @@ class Controller:
     def deliver(self):
         """Carry the ball to this robot's basket, let it go, and back away."""
         if self.ball_at_wall:
-            # it was against a wall or in a corner: reverse straight out first, for room to turn
+            # back out of the wall or corner first
             print("backing out from the wall")
             self.back_off(BACK_OUT_CM)
             self.ball_at_wall = False
-        # face the basket opening square before driving in (as for a ball against a wall)
+        # line up square with the basket before driving in
         basket = self.cfg["basket"]
         if not self.line_up(basket, self.cfg["drop_cm"] + LINEUP_EXTRA_CM, "basket"):
             if not self.game_running():
@@ -488,7 +478,7 @@ class Controller:
             return False
         if not self.game_running():
             return False
-        into_basket = BACK_OFF_CM /2 #if self.robot_id == 2 else BACK_OFF_CM
+        into_basket = BACK_OFF_CM / 2
         self.server.sendMove(0, into_basket)
         reply = self.server.sendRelease()
         self.localize(reply)                # also brings the MOVE above into the EKF
@@ -497,13 +487,13 @@ class Controller:
         if not self.game_running():
             return False
         self.vision.target = None
-        self.back_off(into_basket+BACK_OFF_CM)
+        self.back_off(into_basket + BACK_OFF_CM)
         print("ball delivered")
         return True
 
     def back_off(self, distance_cm):
         """Reverse distance_cm, checking walls and the other robot on the way."""
-        self.vision.target = None           # no cross while reversing: we aren't driving to anything
+        self.vision.target = None
         reply = self.server.sendStatus()
         start, stuck = None, 0
         for step in range(MAX_STEPS):
@@ -528,8 +518,8 @@ class Controller:
 
     def idle_step(self):
         """
-        One loop of standing still. Still runs the collision filter, so a robot
-        that has to give way backs off even while it isn't going anywhere.
+        Stand still for one step, but still run the collision filter so the
+        robot can get out of the other robot's way.
         """
         reply = self.server.sendStatus()
         pose = self.localize(reply)
@@ -547,24 +537,23 @@ class Controller:
             self.start_ekf()
             self.server.sendStop()
 
-            # wait for timer on lab cmput start
+            # wait for the shared timer to start
             if not self.wait_for_start():
                 return
             self.log.start(self.ekf.pose())
             while self.game_running():
                 self.phase = "to ball"
-                #check for balls
                 if not self.vision.balls():
-                    if not self.search_for_balls():#go to home to maybe uncover ballsbefore just ending
+                    if not self.search_for_balls():
                         break
-                    continue 
+                    continue
 
                 if self.drive_to_ball():
                     self.server.sendStop()
-                    if not self.game_running():#timer done
+                    if not self.game_running():
                         break
 
-                    if self.capture() and self.game_running():#close arm ,timer check
+                    if self.capture() and self.game_running():
                         self.log.record("grab", self.ekf.pose())
                         self.phase = "to basket"
                         if not self.deliver():
@@ -589,7 +578,7 @@ class Controller:
 
     # ---------------- game ----------------
     def get_timer(self):
-        """Get the shared game timer from the lab computer.."""
+        """Get the shared game timer from the lab computer."""
         response = requests.get(TIMER_URL, timeout=1)
         response.raise_for_status()
         return response.json()
@@ -652,7 +641,7 @@ class Controller:
         self.server.sendStop()
         self.vision.target = None
 
-        # wait  in case a ball is temporarily hidden
+        # wait in case a ball is only hidden for a moment
         for _ in range(10):
             if not self.game_running():
                 return False
@@ -662,20 +651,19 @@ class Controller:
 
             self.idle_step()
 
-        # make sure the camera is still working..
-        if not self.vision.fresh(): 
-            raise RuntimeError( "Camera feed lost")
+        if not self.vision.fresh():
+            raise RuntimeError("Camera feed lost")
 
         # return home to uncover hidden balls
         print("No balls visible, returning home")
         self.phase = "search"
-        home = self.cfg["home"][: 2] 
-  
+        home = self.cfg["home"][:2]
+
         if not self.drive_to_point(home, 5, "home"):
             return False
         self.vision.target = None
 
-        # wait at home for a couple secs
+        # wait at home for a couple of seconds
         for _ in range(20):
             if not self.game_running():
                 return False
@@ -701,7 +689,7 @@ def wait_for_markers(vision, marker_id):
 
 
 def connect(vision, port):
-    """wait for the brick on another thread so the window keeps updating."""
+    """Wait for the brick on another thread so the window keeps updating."""
     result = []
     waiting = threading.Thread(target=lambda: result.append(Server(HOST, port)), daemon=True)
     waiting.start()
@@ -713,7 +701,7 @@ def connect(vision, port):
     
 def main():
     robot_id = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    check_config(robot_id)  # collision avoidance needs this robot's measurements in config.py
+    check_config(robot_id)
     vision = Vision()
     wait_for_markers(vision, ROBOTS[robot_id]["marker_id"])
     server = connect(vision, ROBOTS[robot_id]["port"])

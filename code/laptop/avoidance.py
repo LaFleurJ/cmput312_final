@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Collision avoidance: robot <-> wall and robot <-> robot
-RUN ON LAPTOP (imported by controller.py)
+Collision avoidance against the walls and the other robot, imported by controller.py.
+filter() checks each (v, w) command a short time ahead and returns a safe one.
 """
 import math
 import random
@@ -10,31 +10,30 @@ import time
 from config import *
 
 # ---- prediction ----
-LOOKAHEAD_S = 0.4         # how far ahead each command is checked 
+LOOKAHEAD_S = 0.4         # how far ahead each command is checked
 SUBSTEPS = 4              # points checked along that path
-EPS = 0.05                
+EPS = 0.05
 
 # ---- walls ----
 WALL_MARGIN_CM = 0.5      # keep the body this far from the inside face of the walls
 
 # ---- robot <-> robot (gaps between the outlines, cm) ----
 ROBOT_MIN_GAP_CM = 4.0    # nobody drives closer than this
-ROBOT_CLOSE_CM = 10.0     # both robots move apart when the outlines are closer than this 
+ROBOT_CLOSE_CM = 10.0     # both robots move apart when the outlines are closer than this
 ROBOT_APART_CM = 15.0     # until they are at least this far apart
 CLOSING_CM = 0.3          # the gap shrinking this much in one loop = the other robot is coming closer
-PAUSE_MAX_STEPS = 20      
+PAUSE_MAX_STEPS = 20
 SLIDE_TIE_CM = 2.0        # side by side
-SLIDE_STALL_STEPS = 15    # sliding past but the gap hasn't grown
-                          # pick the slide direction again at random
+SLIDE_STALL_STEPS = 15    # sliding past without the gap growing: pick a new direction
 ROBOT_OPEN_CM = 0.5       # a move must open the gap by this much
 OTHER_MAX_AGE_FRAMES = 10 # keep using the other robot's last pose this many frames after it was hidden
-OTHER_SMOOTHING = 0.5     
+OTHER_SMOOTHING = 0.5
 
 # ---- moving apart / escaping ----
 ESCAPE_V = 5.0            # cm/s
 ESCAPE_W = 0.8            # rad/s
 MAKE_ROOM_MIN_W = 0.2     # rad/s: a turn at least this fast that a wall blocks -> make room first
-SIDESTEP_WEIGHT = 1.0     # how much moving out of the other robot's path counts compared to distance when moving apart
+SIDESTEP_WEIGHT = 1.0     # moving apart: weight on leaving the other robot's path vs opening the gap
 
 # arena: inside faces of the walls (cm, laptop frame)
 X_MIN = -WALL_INSET_CM
@@ -67,9 +66,7 @@ def check_config(robot_id=None):
                            + "\n  ".join(missing))
 
 
-# ---------------------------------------------------------------------------
-# Geometry
-# ---------------------------------------------------------------------------
+# ---- geometry ----
 def rectangle(pose, ext):
     """Corners of a rectangle around the marker: ext = cm to the front/back/left/right."""
     x, y, th = pose
@@ -140,16 +137,13 @@ def wrap_angle(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
-# ---------------------------------------------------------------------------
-# The filter
-# ---------------------------------------------------------------------------
+# ---- the filter ----
 class Guard:
     """What the filter did on the last step (the controller reads this)."""
     def __init__(self):
         self.wall = False       # the asked-for move would have pushed the body into a wall
         self.ahead = False      # driving straight ahead would push the body into a wall
-        self.easing = False     # a wall changed the move, but the robot is still getting
-                                # somewhere (slower, gentler turn, turning, making room): not stuck
+        self.easing = False     # a wall changed the move, but the robot is still making progress
         self.robot = False      # the asked-for move would have come too close to the other robot
         self.state = FREE       # FREE, APART or PAUSE
         self.gap = None         # cm between the outlines, None if the other robot isn't seen
@@ -166,7 +160,7 @@ class Avoidance:
         self.other_outline = ROBOTS[self.other_id]["outline_cm"]
         self.state = FREE
         self.pause_left = 0                 # loops of PAUSE still to go
-        self.prev_gap = None                # gap on the last loop 
+        self.prev_gap = None                # gap on the last loop
         self.slide_sign = 1                 # side by side and level: 1 = slide forward, -1 = back
         self.apart_best = None              # best gap so far while moving apart
         self.apart_stall = 0                # and loops since it last grew

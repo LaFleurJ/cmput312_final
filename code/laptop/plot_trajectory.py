@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """
-Plot the path recorded by controller.py: one colour per ball (loop).
-RUN ON LAPTOP:   python3 plot_trajectory.py                  (newest log in logs/)
-                 python3 plot_trajectory.py logs/trajectory_robot1_20261209_141500.csv
+Plot a trajectory log from controller.py, one colour per ball.
+    python3 plot_trajectory.py              (newest log in logs/)
+    python3 plot_trajectory.py logs/trajectory_robot1_20261209_141500.csv
 
-Figure 1: the field from above. Line = EKF pose, dots = camera poses.
-          solid = driving to the ball, dashed = carrying it to the basket,
-          dotted = backing off.  o = start, X = arm closed, v = ball dropped.
-Figure 2: x, y and theta against time, EKF vs camera, each loop shaded.
-Both are saved as PNG next to the CSV.
+Saves two PNGs next to the CSV: the field from above (EKF line, camera dots,
+line style by phase) and x, y, theta over time.
 """
 import csv
 import glob

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-
+"""
+Camera thread: finds the corner markers, the robot poses and the balls, in cm.
+Run on its own to check the camera: python3 vision.py
+"""
 from config import *
 
 import math
@@ -12,11 +15,13 @@ import numpy as np
 ROBOT_IDS = [robot["marker_id"] for robot in ROBOTS.values()]
 BALL_MARGIN_CM = 5
 FONT = cv2.FONT_HERSHEY_SIMPLEX
-POSE_MAX_AGE_FRAMES = 2  # smaller than the controller's newframes (3)
-STALE_S = 0.5            # camera frozen during this time
-# target cross colours (OpenCV colours are BGR); both stand out on a neon pink ball
+POSE_MAX_AGE_FRAMES = 2  # keep below NEW_FRAMES in controller.py
+STALE_S = 0.5            # no new frame for this long = camera frozen
+# target cross colours (BGR)
 BALL_TARGET_COLOUR = (0, 255, 255)   # yellow: the ball being collected
 POINT_TARGET_COLOUR = (0, 255, 0)    # green: a point to drive to (line-up point, basket, home)
+
+
 def pixel_to_workspace(point, H):
     """
     Use for localization of the point of the robot using the homography matrix
@@ -119,8 +124,7 @@ class Vision:
                 time.sleep(1)
                 continue
             if isinstance(source, int):
-                # a camera on this laptop: ask for 4:3 (16:9 crops the sensor). A stream
-                # from camera_server.py already has its size, set there.
+                # local camera: ask for 4:3 (camera_server.py does this for the stream)
                 vc.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
                 vc.set(cv2.CAP_PROP_FRAME_HEIGHT, 1440)
                 print("Vision: camera %dx%d" % (vc.get(cv2.CAP_PROP_FRAME_WIDTH),
@@ -144,7 +148,7 @@ class Vision:
                 self.H_inv = np.linalg.inv(H)
                 self.H = H
                 print("Vision: workspace caliberated")
-        # calibrate the raised plane (markers 6-9, at the robot marker's height) for robot localization
+        # raised plane (markers 6-9) is at the height of the robot markers
         if self.H_raised is None:
             H_raised = get_homography(corners, ids, RAISED_MARKERS)
             if H_raised is not None:
@@ -209,7 +213,6 @@ class Vision:
             cv2.putText(frame, "id %d (%.0f, %.0f) %.0f deg" % (marker_id, x, y, math.degrees(th)), 
                         (start[0] + 10, start[1] - 10), FONT, 0.6, (255, 0, 0), 2)
         if self.target is not None:
-            # what the robot is driving to: yellow = the ball, green = a point; labelled
             colour = BALL_TARGET_COLOUR if self.target_name == "ball" else POINT_TARGET_COLOUR
             u, v = self.world_to_pixels(*self.target)
             cv2.drawMarker(frame, (u, v), colour, cv2.MARKER_CROSS, 30, 3)
@@ -242,9 +245,8 @@ class Vision:
 
     def balls(self, near=None):
         """
-        [(x, y), ...] in cm from the latest frame. Touching balls make one blob (a
-        cluster) whose centre can't be reached; with near = the robot's (x, y), a
-        cluster gives the point CLUSTER_DEPTH_CM in from its edge facing the robot instead.
+        [(x, y), ...] in cm from the latest frame. Touching balls show up as one
+        blob; if near (the robot's position) is given, aim at its near edge instead.
         """
         if not self.fresh():
             return []
@@ -255,7 +257,7 @@ class Vision:
                 for centre, size in found]
 
     def wait_for_new_frames(self, count, timeout=2.0):
-        """Lab 3's NEW_FRAMES wait. False if the camera didn't deliver in time."""
+        """Wait for count new frames. False if the camera didn't deliver in time."""
         start, end = self.frame_count, time.time() + timeout
         while self.frame_count < start + count:
             if time.time() > end:

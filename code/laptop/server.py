@@ -15,13 +15,13 @@ class Server:
         self.serversocket.listen(5)
         print("Waiting for the brick to connect...")
         self.cs, addr = self.serversocket.accept()
-        self.cs.settimeout(REPLY_TIMEOUT_S)     # from config: don't wait forever for a reply
+        self.cs.settimeout(REPLY_TIMEOUT_S)     # don't wait forever for a reply
         print ("Connected to: " + str(addr))
 
     def sendCommand(self, *parts):
         """
         Send "NAME,a,b" and wait for the brick's reply.
-        Returns the reply as a dictionary, e.g. {"status": "DONE", "encL": 221, "encR": 613}
+        Returns the reply as a dictionary, e.g. {"status": "DONE", "encL": 221, "encR": 613, "sonar": 12.3}
         """
         msg = ",".join(str(p) for p in parts)
         self.cs.send(msg.encode("UTF-8"))

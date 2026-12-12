@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """
-Records the robot's estimated path during a game, for the evaluation plots.
-RUN ON LAPTOP (imported by controller.py). Plot the saved file with plot_trajectory.py.
+Logs the robot's pose every control step so the run can be plotted afterwards
+with plot_trajectory.py. Imported by controller.py.
 
-One row per control step (every localize() call):
-    t, loop, phase, ekf_x, ekf_y, ekf_theta, cam_x, cam_y, cam_theta
-- loop:  1 for the first ball, 2 for the second, ... (goes up after each delivery)
-- phase: "to ball", "to basket", "back off", "search", or an event:
-         "start" (game started), "grab" (arm closed), "drop" (arm opened in the basket)
-- cam_*: the camera pose used to correct the EKF on that step, empty if there was
-         no new picture (the EKF only predicted from the encoders)
+Columns: t, loop, phase, ekf_x, ekf_y, ekf_theta, cam_x, cam_y, cam_theta
+  loop   which ball this is (1, 2, ...)
+  phase  "to ball", "to basket", "back off", "search", or an event: "start", "grab", "drop"
+  cam_*  camera pose used to correct the EKF on that step, blank if there was no new frame
 """
 import csv
 import os

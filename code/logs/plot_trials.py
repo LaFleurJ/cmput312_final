@@ -12,9 +12,7 @@ Options:
     --arrows     draw small arrows showing the direction of travel
     --labels     names for the trials in the legend (default: Trial 1, Trial 2, ...)
 
-Each trial gets its own colour. Line style shows the phase (solid = to ball,
-dashed = to basket, dotted = back off). Markers: start (circle), grab (X), drop (triangle).
-Faint dots are the raw camera poses. It also prints the grab and drop times of each trial.
+Also prints the grab and drop times of each trial.
 """
 import argparse
 import csv
@@ -24,7 +22,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
-# ---- arena (cm), matching the original plots ----
+# ---- arena (cm) ----
 ARENA = (0, 0, 100, 100)                # x, y, width, height
 BASKETS = {"basket 1": (35, 100, 30, 20),
            "basket 2": (35, -20, 30, 20)}

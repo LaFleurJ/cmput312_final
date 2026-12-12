@@ -1,22 +1,20 @@
-#!/usr/bin/python3       
+#!/usr/bin/python3
 """
-Handles communication between brick and laptop
-RUN ON BRICK:   python3 client.py <robot_id>      (1 = box, 2 = claw)
+Brick side of the laptop <-> brick connection.
+Run on the brick: python3 client.py <robot_id>   (1 = box, 2 = claw)
 
-For the differential drive robot:
- - drives a Vehicle (vehicle.py) instead of the Lab 3 arm joints
-  - every message is "NAME,arg1,arg2"; handle() picks the action by NAME
-  - every command gets exactly ONE reply:  "STATUS,encL,encR,sonar"
-    (STATUS is DONE, or ERR for an unknown/bad command; sonar in cm)
+Each message from the laptop is "NAME,arg1,arg2" and gets one reply,
+"STATUS,encL,encR,sonar", where STATUS is DONE or ERR and sonar is in cm.
 
-Commands (laptop -> brick), sent by laptop/server.py:
   MOVE,turn_deg,drive_cm   turn in place, then drive straight (blocking)
   SPEED,left,right         wheel speeds in deg/s until the next command
   STOP                     stop the wheels
-  STATUS                   do nothing, just reply
-  GRAB                     close the arm (blocking)
-  RELEASE                  open the arm (blocking)
-  ARM,angle,speed          move the arm to angle (deg from the release position) at speed (deg/s), blocking
+  STATUS                   just reply
+  GRAB / RELEASE           close / open the arm (blocking)
+  ARM,angle,speed          move the arm to angle (deg from release) at speed (deg/s)
+  READY, START, GIVEUP     play a sound
+  WIN, LOSE, TIE           stop and play a sound
+  EXIT                     quit (no reply)
 """
 
 import socket
@@ -25,7 +23,7 @@ import os
 
 from robot_config import *
 from vehicle import *
-# import sounds from parent directory
+# sounds.py is one folder up
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import sounds
 

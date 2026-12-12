@@ -20,8 +20,7 @@ from flask import Flask, Response, jsonify
 app = Flask(__name__)
 #cap = cv2.VideoCapture("http://172.28.11.129:4747/video") # droid cam
 cap = cv2.VideoCapture(1)
-# ask for 4:3: the phone's default 16:9 crops the top and bottom of its sensor.
-# A size the camera can't do is silently replaced, so print what we really got.
+# ask for 4:3 so the whole sensor is used, then print the size we actually got
 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1440)
 print("camera: %dx%d" % (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
