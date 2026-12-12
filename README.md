@@ -1,12 +1,29 @@
 # Hungry Hungry Hippos with EV3 robots
 
-CMPUT 312 final project. Two LEGO EV3 robots compete for 3 minutes to collect golf balls in a 1 x 1 m field, guided by one overhead camera. Robot 1 (box, marker 0) drops balls behind the top wall; robot 2 (claw, marker 1) behind the bottom wall.
+CMPUT 312 final project, inspired by the board game Hungry Hungry Hippos.
+
+**Presentation:** [slides](https://docs.google.com/presentation/d/1X9IDa9VodzDzz0PBZGUR_EODNnZBZ3Wz0-Av3GLYgJQ/edit?usp=sharing)
+
+![Full demo run](media/demo.gif)
 
 **Report:** _link coming soon_
+
+## Introduction
+
+Two LEGO EV3 robots compete to collect golf balls scattered around a 1 x 1 m walled field. Each robot plays independently, with its own laptop and its own controller. Using an overhead camera, each robot finds the nearest ball, drives to it, grabs it and carries it back to its own basket, while staying out of the other robot's way. After 3 minutes, the robot with more balls in its basket wins.
+
+- **Robot 1 (box):** lowers a box over the ball and delivers to the basket behind the top wall.
+- **Robot 2 (claw):** closes a claw around the ball and delivers to the basket behind the bottom wall.
 
 | Robot 1: box | Robot 2: claw |
 |---|---|
 | ![Robot 1](media/robot1.gif) | ![Robot 2](media/robot2.gif) |
+
+### Workspace
+
+<img src="media/IMG_9111.jpg" alt="Overhead view of the field with the baskets, balls and ArUco markers" width="400">
+
+The field seen from the overhead camera. The baskets are at the top and bottom. The ArUco markers at the corners map the camera image to the field in cm.
 
 ## How it works
 
@@ -15,7 +32,7 @@ CMPUT 312 final project. Two LEGO EV3 robots compete for 3 minutes to collect go
 - **Control** (`controller.py`): visual servoing to the nearest ball, grab, drive to the basket, repeat until time runs out.
 - **Collision avoidance** (`avoidance.py`): keeps the robot clear of the walls and the other robot.
 
-`code/laptop/` runs on each laptop, `code/brick/` (plus `code/sounds.py` one folder up) on each EV3, and `code/camera_server.py` on the lab computer, which streams the camera and runs the shared game timer.
+`code/laptop/` runs on each laptop, and `code/brick/` (plus `code/sounds.py` one folder up) runs on each EV3. `code/camera_server.py` runs on the lab computer. It streams the camera and runs the shared game timer.
 
 ## Running a game
 
