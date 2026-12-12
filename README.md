@@ -3,7 +3,7 @@
 CMPUT 312 final project, inspired by the board game Hungry Hungry Hippos.
 
 **Presentation:** [slides](https://docs.google.com/presentation/d/1X9IDa9VodzDzz0PBZGUR_EODNnZBZ3Wz0-Av3GLYgJQ/edit?usp=sharing) <br>
-**Report:** _link coming soon_
+**Report:** [report](https://docs.google.com/document/d/1k8qzh1b0GXdSEqDIclk9h73mXbmfmCCBZMl49AFWgMM/edit?usp=sharing)
 
 ![Full demo run](media/demo.gif)
 
