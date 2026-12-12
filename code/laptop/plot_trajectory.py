@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Plot a trajectory log from controller.py, one colour per ball.
-    python3 plot_trajectory.py              (newest log in logs/)
-    python3 plot_trajectory.py logs/trajectory_robot1_20261209_141500.csv
+    python3 plot_trajectory.py              (newest log in code/logs/)
+    python3 plot_trajectory.py ../logs/trajectory_robot1_20261209_141500.csv
 
 Saves two PNGs next to the CSV: the field from above (EKF line, camera dots,
 line style by phase) and x, y, theta over time.

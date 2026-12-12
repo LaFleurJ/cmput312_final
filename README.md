@@ -45,7 +45,7 @@ code/
     config.py           laptop settings
   camera_server.py      streams the overhead camera and runs the game timer
   sounds.py             EV3 sounds (needed on the brick too)
-  logs/                 logs and plots from our test runs, plus plot_trials.py
+  logs/                 trajectory logs from controller.py, our test runs, plot_trials.py
   aruco/                first ArUco experiments and the marker generator
   color_tracking*.py    Lab 3 colour tracking; color_tracking_hsv.py tunes the ball colour
 media/                  photos, GIFs and printable ArUco markers
@@ -117,18 +117,18 @@ Field frame in cm: origin at the centre of the bottom-left corner marker, x to t
 
 ## Logs and plots
 
-Every run of `controller.py` writes a CSV to `code/laptop/logs/` with the EKF pose, the camera pose and the current phase at each step.
+Every run of `controller.py` writes a CSV to `code/logs/` with the EKF pose, the camera pose and the current phase at each step.
 
 ```
 cd code/laptop
 python3 plot_trajectory.py                 # newest log
-python3 plot_trajectory.py logs/<file>.csv
+python3 plot_trajectory.py ../logs/<file>.csv
 
 cd code/logs
 python3 plot_trials.py a.csv b.csv c.csv --title "Robot 1: corner" --out robot1_corner.png
 ```
 
-`code/logs/` holds the runs we used for evaluation: balls in a corner and against a wall (three trials per robot), an EKF run and a robot-robot avoidance run.
+`code/logs/` also holds the runs we used for evaluation, sorted into folders: balls in a corner and against a wall (three trials per robot), an EKF run and a robot-robot avoidance run.
 
 ## References
 

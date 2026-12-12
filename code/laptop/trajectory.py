@@ -13,7 +13,7 @@ import os
 import time
 
 FIELDS = ["t", "loop", "phase", "ekf_x", "ekf_y", "ekf_theta", "cam_x", "cam_y", "cam_theta"]
-LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")  # code/logs
 
 
 class TrajectoryLog:
@@ -41,7 +41,7 @@ class TrajectoryLog:
         self.loop += 1
 
     def save(self, robot_id):
-        """Write the CSV into logs/ next to this file. Returns its path, or None if empty."""
+        """Write the CSV into code/logs/. Returns its path, or None if empty."""
         if not self.rows:
             return None
         os.makedirs(LOG_DIR, exist_ok=True)
